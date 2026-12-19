@@ -8,6 +8,9 @@ struct HistoryView: View {
     @State private var importStatus: String?
     @State private var importing = false
     @State private var editingProfile = false
+    @State private var showTraktConnect = false
+    @State private var traktStatus: String?
+    @State private var traktImporting = false
 
     var body: some View {
         NavigationStack {
@@ -22,7 +25,7 @@ struct HistoryView: View {
                         Text("On netflix.com go to Account, pick your profile, open Viewing activity, scroll down and tap Download all. Save the file to Files, then import it here.")
                             .font(.footnote)
                     }
-                    SourceRow(name: "Trakt", detail: "Coming next: one login that covers many apps", icon: "link", available: false)
+                    traktRows
                     SourceRow(name: "Max, Prime Video, Disney+", detail: "These services have no history API. Mark titles as watched instead.", icon: "info.circle", available: false)
                 } header: {
                     Text("Your sources")
@@ -30,7 +33,7 @@ struct HistoryView: View {
 
                 Section("Watched (\(store.watched.count))") {
                     if store.watched.isEmpty {
-                        Text("Nothing yet. Import Netflix history or mark titles as watched.").foregroundStyle(.secondary)
+                        Text("Nothing yet. Connect Trakt, import Netflix history or mark titles as watched.").foregroundStyle(.secondary)
                     }
                     ForEach(store.watched.sorted { ($0.lastWatched ?? .distantPast) > ($1.lastWatched ?? .distantPast) }) { item in
                         NavigationLink(value: item.title) {
@@ -66,10 +69,53 @@ struct HistoryView: View {
                     .toolbar { Button("Done") { editingProfile = false } }
                 }
             }
+            .sheet(isPresented: $showTraktConnect) {
+                TraktConnectView { Task { await importTrakt() } }
+            }
             .fileImporter(isPresented: $showImporter, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
                 guard case .success(let url) = result else { return }
                 Task { await importFile(url) }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var traktRows: some View {
+        if store.trakt == nil {
+            SourceRow(name: "Trakt", detail: "Add Trakt keys to Config/Secrets.xcconfig to turn this on", icon: "link", available: false)
+        } else if store.isTraktConnected {
+            Button { Task { await importTrakt() } } label: {
+                SourceRow(name: "Trakt · connected",
+                          detail: traktImporting ? "Importing…" : traktSyncText,
+                          icon: "arrow.triangle.2.circlepath", available: true)
+            }
+            .disabled(traktImporting)
+            if let traktStatus { Text(traktStatus).font(.footnote).foregroundStyle(.secondary) }
+            Button("Disconnect Trakt", role: .destructive) {
+                Task { await store.disconnectTrakt(); traktStatus = nil }
+            }
+            .font(.footnote)
+        } else {
+            Button { showTraktConnect = true } label: {
+                SourceRow(name: "Trakt", detail: "Connect once to bring in everything you've logged there", icon: "link", available: true)
+            }
+            if let traktStatus { Text(traktStatus).font(.footnote).foregroundStyle(.orange) }
+        }
+    }
+
+    private var traktSyncText: String {
+        guard let last = store.traktLastSync else { return "Tap to import your history" }
+        return "Last imported \(last.formatted(.relative(presentation: .named))). Tap to import again"
+    }
+
+    private func importTrakt() async {
+        traktImporting = true
+        defer { traktImporting = false }
+        do {
+            let (matched, total) = try await store.importTrakt()
+            traktStatus = total == 0 ? "No watched titles found on Trakt yet." : "Imported \(matched) of \(total) titles from Trakt."
+        } catch {
+            traktStatus = error.localizedDescription
         }
     }
 

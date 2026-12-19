@@ -79,6 +79,12 @@ struct TMDBClient {
         return dto.toDetail(type: id.type, region: region)
     }
 
+    /// Basic metadata for one title, used when importing ids from Trakt.
+    func title(for id: TitleID) async throws -> Title {
+        let dto: DetailDTO = try await get("\(id.type.rawValue)/\(id.id)")
+        return dto.toDetail(type: id.type, region: "US").title
+    }
+
     // MARK: Plumbing
 
     private func get<T: Decodable>(_ path: String, _ query: [String: String] = [:]) async throws -> T {

@@ -13,15 +13,25 @@ final class AppStore {
     var isLoading = false
     var lastError: String?
 
+    /// Trakt sign-in, kept in the Keychain.
+    private(set) var traktToken: TraktToken?
+    var traktLastSync: Date?
+
     let tmdb: TMDBClient?
     let omdb: OMDbClient?
+    let trakt: TraktClient?
     private let engine = RecommendationEngine()
+    private static let traktAccount = "trakt-token"
 
-    init(tmdb: TMDBClient? = .fromBundle(), omdb: OMDbClient? = .fromBundle()) {
+    init(tmdb: TMDBClient? = .fromBundle(), omdb: OMDbClient? = .fromBundle(), trakt: TraktClient? = .fromBundle()) {
         self.tmdb = tmdb
         self.omdb = omdb
+        self.trakt = trakt
+        self.traktToken = KeychainStore.load(TraktToken.self, account: Self.traktAccount)
         load()
     }
+
+    var isTraktConnected: Bool { traktToken != nil }
 
     var watchedIDs: Set<TitleID> { Set(watched.map(\.id)) }
 
@@ -42,6 +52,18 @@ final class AppStore {
         }
         recommendations.removeAll { $0.id == title.id }
         save()
+    }
+
+    /// Records a title from an import. Re-importing the same source replaces its
+    /// count instead of adding to it, so importing twice doesn't double plays.
+    func recordImported(_ title: Title, source: WatchSource, count: Int, date: Date?) {
+        if let i = watched.firstIndex(where: { $0.id == title.id }) {
+            watched[i].count = watched[i].source == source ? count : max(watched[i].count, count)
+            if let date, watched[i].lastWatched.map({ date > $0 }) ?? true { watched[i].lastWatched = date }
+        } else {
+            watched.append(WatchedItem(title: title, source: source, lastWatched: date, count: count))
+        }
+        recommendations.removeAll { $0.id == title.id }
     }
 
     func removeWatched(_ id: TitleID) {
@@ -81,12 +103,82 @@ final class AppStore {
                 return out
             }
             for case let (entry, title?) in results {
-                markWatched(title, source: .netflixImport, count: entry.count, date: entry.lastWatched)
+                recordImported(title, source: .netflixImport, count: max(entry.count, 1), date: entry.lastWatched)
                 matched += 1
             }
         }
+        save()
         await refresh()
         return (matched, entries.count)
+    }
+
+    // MARK: Trakt
+
+    func connectTrakt(with token: TraktToken) {
+        traktToken = token
+        try? KeychainStore.save(token, account: Self.traktAccount)
+    }
+
+    func disconnectTrakt() async {
+        if let token = traktToken { await trakt?.revoke(token) }
+        traktToken = nil
+        KeychainStore.delete(account: Self.traktAccount)
+    }
+
+    /// Imports watched movies and shows from Trakt. Returns (matched, total).
+    func importTrakt() async throws -> (matched: Int, total: Int) {
+        guard let trakt, let tmdb, var token = traktToken else { return (0, 0) }
+        do {
+            if token.needsRefresh {
+                token = try await trakt.refresh(token)
+                connectTrakt(with: token)
+            }
+            async let movies = trakt.watched("movies", token: token)
+            async let shows = trakt.watched("shows", token: token)
+            let items = try await movies + shows
+
+            // Trakt gives TMDB ids, so we fetch posters/genres straight by id.
+            struct Pending { let id: TitleID; let plays: Int; let date: Date? }
+            let pending: [Pending] = items.compactMap { item in
+                if let tmdbID = item.movie?.ids.tmdb {
+                    return Pending(id: TitleID(type: .movie, id: tmdbID), plays: item.plays ?? 1, date: item.lastWatchedAt)
+                }
+                if let tmdbID = item.show?.ids.tmdb {
+                    return Pending(id: TitleID(type: .tv, id: tmdbID), plays: item.plays ?? 1, date: item.lastWatchedAt)
+                }
+                return nil
+            }
+            let capped = Array(pending.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }.prefix(500))
+            let known = Dictionary(watched.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+            var matched = 0
+            for start in stride(from: 0, to: capped.count, by: 8) {
+                let batch = capped[start..<min(start + 8, capped.count)]
+                let results = await withTaskGroup(of: (Pending, Title?).self) { group in
+                    for p in batch {
+                        group.addTask {
+                            if let title = known[p.id] { return (p, title) }
+                            return (p, try? await tmdb.title(for: p.id))
+                        }
+                    }
+                    var out: [(Pending, Title?)] = []
+                    for await r in group { out.append(r) }
+                    return out
+                }
+                for case let (p, title?) in results {
+                    recordImported(title, source: .trakt, count: max(p.plays, 1), date: p.date)
+                    matched += 1
+                }
+            }
+            traktLastSync = .now
+            save()
+            await refresh()
+            return (matched, items.count)
+        } catch TraktClient.TraktError.unauthorized {
+            // The sign-in was revoked or expired for good: forget it so the user can reconnect.
+            traktToken = nil
+            KeychainStore.delete(account: Self.traktAccount)
+            throw TraktClient.TraktError.unauthorized
+        }
     }
 
     // MARK: Recommendations
@@ -145,6 +237,7 @@ final class AppStore {
     private struct Saved: Codable {
         var profile: UserProfile
         var watched: [WatchedItem]
+        var traktLastSync: Date?
     }
 
     private var fileURL: URL {
@@ -153,7 +246,7 @@ final class AppStore {
 
     func save() {
         do {
-            let data = try JSONEncoder().encode(Saved(profile: profile, watched: watched))
+            let data = try JSONEncoder().encode(Saved(profile: profile, watched: watched, traktLastSync: traktLastSync))
             try data.write(to: fileURL, options: .atomic)
         } catch {
             lastError = "Couldn't save: \(error.localizedDescription)"
@@ -165,5 +258,6 @@ final class AppStore {
               let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         profile = saved.profile
         watched = saved.watched
+        traktLastSync = saved.traktLastSync
     }
 }
