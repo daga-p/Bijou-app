@@ -145,6 +145,34 @@ extension View {
     func quickActions(for title: Title) -> some View { modifier(QuickActionsMenu(title: title)) }
 }
 
+/// Small tag naming the streaming platform a title is on. Pink with a tick when
+/// it is one of the services the user pays for.
+struct PlatformTag: View {
+    @Environment(AppStore.self) private var store
+    let title: Title
+
+    var body: some View {
+        ZStack {
+            if let platform = store.platform(for: title) {
+                HStack(spacing: 4) {
+                    if platform.mine {
+                        Image(systemName: "checkmark").font(.caption2.bold())
+                    }
+                    Text(platform.name).lineLimit(1)
+                }
+                .font(.caption.weight(.bold))
+                .foregroundStyle(platform.mine ? BijouColor.night : Color.white)
+                .padding(.horizontal, 8)
+                .frame(height: 24)
+                .background(platform.mine ? Velvet.pink : Velvet.surface2, in: Capsule())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(platform.mine ? "On \(platform.name), in your plan" : "On \(platform.name)")
+            }
+        }
+        .task(id: title.id) { await store.loadProviders(for: title) }
+    }
+}
+
 /// Poster that fills the width it is given, for grids.
 struct FlexPoster: View {
     let url: URL?

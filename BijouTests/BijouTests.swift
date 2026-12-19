@@ -105,4 +105,12 @@ final class TraktDecodingTests: XCTestCase {
         XCTAssertTrue(store.watchedIDs.contains(title.id))
         store.removeWatched(title.id)
     }
+
+    @MainActor
+    func testPlatformNamesAreShortened() {
+        XCTAssertEqual(AppStore.shortPlatformName("Amazon Prime Video"), "Prime Video")
+        XCTAssertEqual(AppStore.shortPlatformName("Disney Plus"), "Disney+")
+        XCTAssertEqual(AppStore.shortPlatformName("Netflix Standard with Ads"), "Netflix")
+        XCTAssertEqual(AppStore.shortPlatformName("HBO Max"), "HBO Max")
+    }
 }

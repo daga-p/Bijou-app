@@ -96,6 +96,14 @@ struct TMDBClient {
         return all.sorted { $0.popularity > $1.popularity }
     }
 
+    /// Subscription services that stream a title in a region, for the platform tag.
+    func streamProviders(for id: TitleID, region: String) async throws -> [WatchProvider] {
+        let dto: DetailDTO.Providers = try await get("\(id.type.rawValue)/\(id.id)/watch/providers")
+        return (dto.results[region]?.flatrate ?? []).map {
+            WatchProvider(id: $0.providerId, name: $0.providerName, logoPath: $0.logoPath)
+        }
+    }
+
     func detail(for id: TitleID, region: String) async throws -> TitleDetail {
         let externals = id.type == .movie ? "credits,reviews,watch/providers" : "credits,reviews,watch/providers,external_ids"
         let dto: DetailDTO = try await get("\(id.type.rawValue)/\(id.id)", ["append_to_response": externals])
