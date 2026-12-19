@@ -105,7 +105,7 @@ struct HistoryView: View {
     @ViewBuilder
     private var traktRows: some View {
         if store.trakt == nil {
-            SourceRow(name: "Trakt", detail: "Add Trakt keys to Config/Secrets.xcconfig to turn this on", icon: "link", available: false)
+            SourceRow(name: "Trakt", detail: "Add your Trakt Client ID to Config/Secrets.xcconfig to turn this on", icon: "link", available: false)
         } else if store.isTraktConnected {
             Button { Task { await importTrakt() } } label: {
                 SourceRow(name: "Trakt · connected",
