@@ -120,6 +120,7 @@ struct TitleRow: View {
                     }
                 }
                 .font(.caption).foregroundStyle(Velvet.muted)
+                PlatformTag(title: title)
                 if trending {
                     Label("Trending", systemImage: "flame.fill").font(.caption.bold()).foregroundStyle(.orange)
                 }

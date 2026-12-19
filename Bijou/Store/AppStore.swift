@@ -59,6 +59,42 @@ final class AppStore {
         save()
     }
 
+    // MARK: Streaming platform tags
+
+    /// Streaming services per title, loaded the first time a tag appears on screen.
+    private(set) var providers: [TitleID: [WatchProvider]] = [:]
+    @ObservationIgnored private var providerRequests: Set<TitleID> = []
+
+    func loadProviders(for title: Title) async {
+        guard let tmdb, providers[title.id] == nil, !providerRequests.contains(title.id) else { return }
+        providerRequests.insert(title.id)
+        let found = (try? await tmdb.streamProviders(for: title.id, region: profile.region)) ?? []
+        providers[title.id] = found
+        providerRequests.remove(title.id)
+    }
+
+    /// The platform to show on a title's tag: one the user pays for if there is one.
+    func platform(for title: Title) -> (name: String, mine: Bool)? {
+        guard let list = providers[title.id], !list.isEmpty else { return nil }
+        if let mine = list.first(where: { profile.serviceIDs.contains($0.id) }) {
+            return (Self.shortPlatformName(mine.name), true)
+        }
+        return (Self.shortPlatformName(list[0].name), false)
+    }
+
+    /// "Amazon Prime Video" becomes "Prime Video", "Disney Plus" becomes "Disney+",
+    /// and plan or channel suffixes are dropped so the tag stays short.
+    static func shortPlatformName(_ name: String) -> String {
+        var short = name
+        for suffix in [" Standard with Ads", " Basic with Ads", " basic with Ads", " with Ads",
+                       " Amazon Channel", " Apple TV Channel", " Roku Premium Channel"] where short.hasSuffix(suffix) {
+            short = String(short.dropLast(suffix.count))
+        }
+        return short
+            .replacingOccurrences(of: "Amazon Prime Video", with: "Prime Video")
+            .replacingOccurrences(of: " Plus", with: "+")
+    }
+
     // MARK: Quick actions (seen, thumbs, later)
 
     func rating(for id: TitleID) -> Rating? { watched.first { $0.id == id }?.rating }

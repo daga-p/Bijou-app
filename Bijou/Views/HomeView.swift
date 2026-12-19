@@ -36,7 +36,7 @@ struct HomeView: View {
                     }
                     if !store.acclaimed.isEmpty || !store.trending.isEmpty { trendingSection }
                     pickSection
-                    if picks.count > 1 { moreSection }
+                    if picks.count > 5 { moreSection }
                     Text("Data from TMDB.")
                         .font(.caption2)
                         .foregroundStyle(Velvet.muted)
@@ -151,48 +151,66 @@ struct HomeView: View {
 
     private var pickSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(text: "Tonight's pick for you")
+            SectionTitle(text: "Tonight's picks for you")
+                .padding(.horizontal, 24)
 
-            if let pick = picks.first {
-                NavigationLink(value: pick.title) {
-                    HeroCard(rec: pick)
+            if picks.isEmpty {
+                if !store.isLoading {
+                    Text("You're all caught up. Pull down to refresh your picks.")
+                        .font(.callout)
+                        .foregroundStyle(Velvet.muted)
+                        .padding(.horizontal, 24)
                 }
-                .buttonStyle(.plain)
-                .quickActions(for: pick.title)
-
-                HStack(alignment: .top) {
-                    RoundAction(icon: "bookmark", label: "Later") {
-                        withAnimation(.snappy) { store.toggleWatchlist(pick.title) }
+            } else {
+                // Swipe sideways through the top five. Acting on one brings in the next.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(Array(picks.prefix(5))) { pick in
+                            VStack(spacing: 14) {
+                                NavigationLink(value: pick.title) {
+                                    HeroCard(rec: pick)
+                                }
+                                .buttonStyle(.plain)
+                                .quickActions(for: pick.title)
+                                pickActions(pick.title)
+                            }
+                            .containerRelativeFrame(.horizontal) { length, _ in length * 0.9 }
+                        }
                     }
-                    .frame(maxWidth: .infinity)
-                    RoundAction(icon: "hand.thumbsdown", label: "Not for me") {
-                        withAnimation(.snappy) { store.rate(pick.title, .down) }
-                    }
-                    .frame(maxWidth: .infinity)
-                    RoundAction(icon: "checkmark", label: "Seen") {
-                        withAnimation(.snappy) { store.markWatched(pick.title) }
-                    }
-                    .frame(maxWidth: .infinity)
-                    RoundAction(icon: "hand.thumbsup", label: "Loved it", active: true) {
-                        withAnimation(.snappy) { store.rate(pick.title, .up) }
-                    }
-                    .frame(maxWidth: .infinity)
+                    .scrollTargetLayout()
                 }
-                .padding(.top, 2)
-            } else if !store.isLoading {
-                Text("You're all caught up. Pull down to refresh your picks.")
-                    .font(.callout)
-                    .foregroundStyle(Velvet.muted)
+                .scrollTargetBehavior(.viewAligned)
+                .contentMargins(.horizontal, 24, for: .scrollContent)
             }
         }
-        .padding(.horizontal, 24)
+    }
+
+    private func pickActions(_ title: Title) -> some View {
+        HStack(alignment: .top) {
+            RoundAction(icon: "bookmark", label: "Later") {
+                withAnimation(.snappy) { store.toggleWatchlist(title) }
+            }
+            .frame(maxWidth: .infinity)
+            RoundAction(icon: "hand.thumbsdown", label: "Not for me") {
+                withAnimation(.snappy) { store.rate(title, .down) }
+            }
+            .frame(maxWidth: .infinity)
+            RoundAction(icon: "checkmark", label: "Seen") {
+                withAnimation(.snappy) { store.markWatched(title) }
+            }
+            .frame(maxWidth: .infinity)
+            RoundAction(icon: "hand.thumbsup", label: "Loved it", active: true) {
+                withAnimation(.snappy) { store.rate(title, .up) }
+            }
+            .frame(maxWidth: .infinity)
+        }
     }
 
     private var moreSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle(text: "More for you")
             LazyVStack(spacing: 12) {
-                ForEach(Array(picks.dropFirst().prefix(40))) { rec in
+                ForEach(Array(picks.dropFirst(5).prefix(40))) { rec in
                     PickRow(rec: rec)
                 }
             }
@@ -234,6 +252,7 @@ private struct TrendingCard: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Velvet.muted)
             }
+            PlatformTag(title: title)
         }
         .frame(width: 112, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -272,6 +291,9 @@ private struct HeroCard: View {
                     .frame(height: 28)
                     .background(Velvet.ground, in: Capsule())
                     .padding(14)
+            }
+            .overlay(alignment: .topTrailing) {
+                PlatformTag(title: rec.title).padding(14)
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -312,6 +334,7 @@ private struct PickRow: View {
                         if let reason = rec.reasons.first {
                             Text(reason).font(.caption).foregroundStyle(BijouColor.blush).lineLimit(1)
                         }
+                        PlatformTag(title: rec.title)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
