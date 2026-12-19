@@ -18,7 +18,8 @@ struct HomeView: View {
     }
 
     private var trendingTitles: [Title] {
-        Array((trendingTab == .acclaimed ? store.acclaimed : store.trending).prefix(15))
+        let all = trendingTab == .acclaimed ? store.acclaimed : store.trending
+        return Array(all.filter { filter == nil || $0.type == filter }.prefix(15))
     }
 
     var body: some View {
@@ -26,6 +27,7 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     header
+                    typeSwitch
                     if let error = store.lastError {
                         Label(error, systemImage: "exclamationmark.triangle")
                             .font(.footnote)
@@ -63,6 +65,34 @@ struct HomeView: View {
                 .foregroundStyle(Velvet.muted)
         }
         .padding(.horizontal, 24)
+    }
+
+    /// Series / Movies / All. Applies to everything on the page.
+    private var typeSwitch: some View {
+        HStack(spacing: 4) {
+            typeButton("All", nil)
+            typeButton("Series", .tv)
+            typeButton("Movies", .movie)
+        }
+        .padding(4)
+        .background(Velvet.surface, in: Capsule())
+        .padding(.horizontal, 24)
+    }
+
+    private func typeButton(_ label: String, _ type: MediaType?) -> some View {
+        let on = filter == type
+        return Button {
+            withAnimation(.snappy) { filter = type }
+        } label: {
+            Text(label)
+                .font(.subheadline.weight(on ? .bold : .semibold))
+                .foregroundStyle(on ? BijouColor.night : Color.white)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(on ? Velvet.pink : Color.clear, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     // MARK: Trending
@@ -121,23 +151,7 @@ struct HomeView: View {
 
     private var pickSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                SectionTitle(text: "Tonight's pick for you")
-                Spacer()
-                Menu {
-                    Picker("Show", selection: $filter) {
-                        Text("All").tag(MediaType?.none)
-                        Text("Movies").tag(MediaType?.some(.movie))
-                        Text("Series").tag(MediaType?.some(.tv))
-                    }
-                } label: {
-                    Image(systemName: "line.3.horizontal.decrease")
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(Velvet.surface, in: Circle())
-                }
-                .accessibilityLabel("Filter picks")
-            }
+            SectionTitle(text: "Tonight's pick for you")
 
             if let pick = picks.first {
                 NavigationLink(value: pick.title) {
