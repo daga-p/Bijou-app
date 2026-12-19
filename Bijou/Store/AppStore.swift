@@ -10,6 +10,10 @@ final class AppStore {
     var watched: [WatchedItem] = []
     var recommendations: [Recommendation] = []
     var trending: [Title] = []
+    /// New releases with good reviews, for the top of the home screen.
+    var acclaimed: [Title] = []
+    /// Titles saved with "Later".
+    var watchlist: [Title] = []
     var isLoading = false
     var lastError: String?
 
@@ -51,6 +55,39 @@ final class AppStore {
             watched.append(WatchedItem(title: title, source: source, lastWatched: date, count: count))
         }
         recommendations.removeAll { $0.id == title.id }
+        watchlist.removeAll { $0.id == title.id }
+        save()
+    }
+
+    // MARK: Quick actions (seen, thumbs, later)
+
+    func rating(for id: TitleID) -> Rating? { watched.first { $0.id == id }?.rating }
+
+    /// One tap: a thumb also marks the title as seen. Tapping the same thumb again clears it.
+    func rate(_ title: Title, _ rating: Rating) {
+        if let i = watched.firstIndex(where: { $0.id == title.id }) {
+            watched[i].rating = watched[i].rating == rating ? nil : rating
+        } else {
+            watched.append(WatchedItem(title: title, source: .manual, lastWatched: .now, count: 1, rating: rating))
+        }
+        recommendations.removeAll { $0.id == title.id }
+        watchlist.removeAll { $0.id == title.id }
+        save()
+    }
+
+    func toggleSeen(_ title: Title) {
+        if watchedIDs.contains(title.id) { removeWatched(title.id) } else { markWatched(title) }
+    }
+
+    func isInWatchlist(_ title: Title) -> Bool { watchlist.contains { $0.id == title.id } }
+
+    func toggleWatchlist(_ title: Title) {
+        if let i = watchlist.firstIndex(where: { $0.id == title.id }) {
+            watchlist.remove(at: i)
+        } else {
+            watchlist.insert(title, at: 0)
+            recommendations.removeAll { $0.id == title.id }
+        }
         save()
     }
 
@@ -191,11 +228,19 @@ final class AppStore {
 
         let profile = self.profile
         // Seeds: favourites first, then the most-watched and most recent history.
+        // Thumbs-up titles count like favourites; thumbs-down titles never seed picks.
+        let lovedSeeds = watched.filter { $0.rating == .up }.map(\.title)
         let historySeeds = watched
+            .filter { $0.rating != .down }
             .sorted { ($0.count, $0.lastWatched ?? .distantPast) > ($1.count, $1.lastWatched ?? .distantPast) }
             .prefix(6)
             .map(\.title)
-        let seeds = Array((profile.favoriteTitles + historySeeds).prefix(10))
+        var uniqueSeeds: [Title] = []
+        for title in profile.favoriteTitles + lovedSeeds + historySeeds where !uniqueSeeds.contains(where: { $0.id == title.id }) {
+            uniqueSeeds.append(title)
+        }
+        let seeds = Array(uniqueSeeds.prefix(10))
+        async let freshReleases = tmdb.newAndAcclaimed()
 
         let candidates: [Candidate] = await withTaskGroup(of: [Candidate].self) { group in
             for seed in seeds {
@@ -227,7 +272,8 @@ final class AppStore {
         }
 
         trending = candidates.filter { $0.signal == .trending }.map(\.title)
-        let exclude = watchedIDs.union(profile.favoriteTitles.map(\.id))
+        acclaimed = ((try? await freshReleases) ?? []).filter { !watchedIDs.contains($0.id) }
+        let exclude = watchedIDs.union(profile.favoriteTitles.map(\.id)).union(watchlist.map(\.id))
         recommendations = engine.rank(candidates, profile: profile, excluding: exclude)
         if candidates.isEmpty { lastError = "Couldn't load suggestions. Check your connection and TMDB token." }
     }
@@ -238,6 +284,7 @@ final class AppStore {
         var profile: UserProfile
         var watched: [WatchedItem]
         var traktLastSync: Date?
+        var watchlist: [Title]?
     }
 
     private var fileURL: URL {
@@ -246,7 +293,7 @@ final class AppStore {
 
     func save() {
         do {
-            let data = try JSONEncoder().encode(Saved(profile: profile, watched: watched, traktLastSync: traktLastSync))
+            let data = try JSONEncoder().encode(Saved(profile: profile, watched: watched, traktLastSync: traktLastSync, watchlist: watchlist))
             try data.write(to: fileURL, options: .atomic)
         } catch {
             lastError = "Couldn't save: \(error.localizedDescription)"
@@ -259,5 +306,6 @@ final class AppStore {
         profile = saved.profile
         watched = saved.watched
         traktLastSync = saved.traktLastSync
+        watchlist = saved.watchlist ?? []
     }
 }

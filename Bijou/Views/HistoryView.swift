@@ -30,24 +30,47 @@ struct HistoryView: View {
                 } header: {
                     Text("Your sources")
                 }
+                .listRowBackground(Velvet.surface)
 
-                Section("Watched (\(store.watched.count))") {
+                if !store.watchlist.isEmpty {
+                    Section("Saved for later (\(store.watchlist.count))") {
+                        ForEach(store.watchlist) { title in
+                            NavigationLink(value: title) { TitleRow(title: title) }
+                                .swipeActions { Button("Remove", role: .destructive) { store.toggleWatchlist(title) } }
+                                .quickActions(for: title)
+                        }
+                    }
+                    .listRowBackground(Velvet.surface)
+                }
+
+                Section("Seen (\(store.watched.count))") {
                     if store.watched.isEmpty {
-                        Text("Nothing yet. Connect Trakt, import Netflix history or mark titles as watched.").foregroundStyle(.secondary)
+                        Text("Nothing yet. Tap Seen or a thumb on any title, connect Trakt or import your Netflix history.").foregroundStyle(.secondary)
                     }
                     ForEach(store.watched.sorted { ($0.lastWatched ?? .distantPast) > ($1.lastWatched ?? .distantPast) }) { item in
                         NavigationLink(value: item.title) {
                             VStack(alignment: .leading) {
                                 TitleRow(title: item.title)
-                                Text("\(item.source.label)\(item.count > 1 ? " · \(item.count) views" : "")")
-                                    .font(.caption2).foregroundStyle(.secondary)
+                                HStack(spacing: 6) {
+                                    if let rating = item.rating {
+                                        Image(systemName: rating == .up ? "hand.thumbsup.fill" : "hand.thumbsdown.fill")
+                                            .foregroundStyle(rating == .up ? Velvet.pink : Velvet.muted)
+                                            .accessibilityLabel(rating == .up ? "Thumbs up" : "Thumbs down")
+                                    }
+                                    Text("\(item.source.label)\(item.count > 1 ? " · \(item.count) views" : "")")
+                                }
+                                .font(.caption2).foregroundStyle(.secondary)
                             }
                         }
                         .swipeActions { Button("Remove", role: .destructive) { store.removeWatched(item.id) } }
+                        .quickActions(for: item.title)
                     }
                 }
+                .listRowBackground(Velvet.surface)
             }
-            .navigationTitle("My watching")
+            .scrollContentBackground(.hidden)
+            .background(Velvet.ground.ignoresSafeArea())
+            .navigationTitle("Seen")
             .navigationDestination(for: Title.self) { TitleDetailView(title: $0) }
             .toolbar {
                 Button("Edit taste") { editingProfile = true }

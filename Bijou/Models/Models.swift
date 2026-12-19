@@ -113,6 +113,11 @@ struct UserProfile: Codable, Equatable {
     }
 }
 
+/// One-tap opinion on a title. A thumb also counts the title as seen.
+enum Rating: String, Codable {
+    case up, down
+}
+
 enum WatchSource: String, Codable {
     case netflixImport, manual, trakt
 
@@ -131,6 +136,8 @@ struct WatchedItem: Identifiable, Codable, Hashable {
     var lastWatched: Date?
     /// Number of views (episodes, for a series).
     var count: Int
+    /// Thumbs up or down, if the user gave one.
+    var rating: Rating? = nil
 
     var id: TitleID { title.id }
 }

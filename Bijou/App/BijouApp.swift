@@ -14,22 +14,31 @@ struct BijouApp: App {
 
 struct RootView: View {
     @Environment(AppStore.self) private var store
+    @State private var started = false
 
     var body: some View {
-        if store.tmdb == nil {
-            MissingKeyView()
-        } else if !store.profile.onboarded {
-            OnboardingView()
-        } else {
-            TabView {
-                HomeView()
-                    .tabItem { Label("For you", systemImage: "sparkles.tv") }
-                SearchView()
-                    .tabItem { Label("Search", systemImage: "magnifyingglass") }
-                HistoryView()
-                    .tabItem { Label("My watching", systemImage: "clock.arrow.circlepath") }
+        Group {
+            if store.tmdb == nil {
+                MissingKeyView()
+            } else if !store.profile.onboarded {
+                if started {
+                    OnboardingView(onBack: { started = false })
+                } else {
+                    WelcomeView { started = true }
+                }
+            } else {
+                TabView {
+                    HomeView()
+                        .tabItem { Label("For you", systemImage: "sparkles.tv") }
+                    SearchView()
+                        .tabItem { Label("Search", systemImage: "magnifyingglass") }
+                    HistoryView()
+                        .tabItem { Label("Seen", systemImage: "checkmark.circle") }
+                }
             }
         }
+        .tint(Velvet.pink)
+        .preferredColorScheme(.dark)
     }
 }
 
