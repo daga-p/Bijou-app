@@ -55,3 +55,35 @@ final class RecommendationEngineTests: XCTestCase {
         XCTAssertEqual(ranked.first?.title.tmdbID, 1)
     }
 }
+
+final class TraktDecodingTests: XCTestCase {
+    func testDecodesWatchedMoviesAndShows() throws {
+        let json = """
+        [
+          {"plays": 3, "last_watched_at": "2026-11-02T20:15:00.000Z", "last_updated_at": "2026-11-02T20:15:00.000Z",
+           "movie": {"title": "Dune: Part Two", "year": 2024, "ids": {"trakt": 1, "slug": "dune", "imdb": "tt15239678", "tmdb": 693134}}},
+          {"plays": 12, "last_watched_at": "2026-12-01T18:00:00Z",
+           "show": {"title": "Severance", "year": 2022, "ids": {"trakt": 2, "imdb": "tt11280740", "tmdb": 95396, "tvdb": 371980}}}
+        ]
+        """
+        let items = try TraktClient.decoder.decode([TraktClient.WatchedItem].self, from: Data(json.utf8))
+        XCTAssertEqual(items.count, 2)
+        XCTAssertEqual(items[0].movie?.ids.tmdb, 693134)
+        XCTAssertEqual(items[0].plays, 3)
+        XCTAssertNotNil(items[0].lastWatchedAt)
+        XCTAssertEqual(items[1].show?.ids.tmdb, 95396)
+        XCTAssertNotNil(items[1].lastWatchedAt)
+    }
+
+    @MainActor
+    func testReimportReplacesCountInsteadOfDoubling() {
+        let store = AppStore(tmdb: nil, omdb: nil, trakt: nil)
+        store.watched = []
+        let title = Title(type: .tv, tmdbID: 95396, name: "Severance", overview: "", posterPath: nil, backdropPath: nil,
+                          year: "2022", genreIDs: [18], voteAverage: 8.4, voteCount: 3000, popularity: 50)
+        store.recordImported(title, source: .trakt, count: 12, date: nil)
+        store.recordImported(title, source: .trakt, count: 12, date: nil)
+        XCTAssertEqual(store.watched.count, 1)
+        XCTAssertEqual(store.watched.first?.count, 12)
+    }
+}

@@ -9,7 +9,8 @@ compiled: it was written without a Mac, so expect a few small fixes on the first
 1. Install Xcode 16+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 2. Get a free TMDB key: themoviedb.org > Settings > API > **API Read Access Token**.
 3. `cp Config/Secrets.example.xcconfig Config/Secrets.xcconfig` and paste the token.
-   Optionally add an OMDb key for IMDb / Rotten Tomatoes / Metacritic scores.
+   Optionally add an OMDb key for IMDb / Rotten Tomatoes / Metacritic scores, and Trakt app
+   keys (app.trakt.tv/settings/apps, redirect URI `urn:ietf:wg:oauth:2.0:oob`) for Connect Trakt.
 4. `xcodegen` then open `Bijou.xcodeproj` and run on a simulator.
 
 ## What's in v1
@@ -18,7 +19,7 @@ compiled: it was written without a Mac, so expect a few small fixes on the first
 |---|---|---|
 | Short onboarding: genres, actors, movies, series | Yes | 4 steps: genres, people search, favourite titles search, services you pay for |
 | Recommendations | Yes | Merges "more like this" from favourites and history, favourite actors' best work, popular titles in your genres on your services, and weekly trending. Ranked on-device (`RecommendationEngine.swift`) with "why" labels |
-| Connect streaming accounts / history | Partly | Netflix CSV import (matched to TMDB), manual "mark watched". Others: see below |
+| Connect streaming accounts / history | Partly | Trakt sign-in, Netflix CSV import (matched to TMDB), manual "mark watched". Others: see below |
 | IMDb score | Yes, with OMDb key | IMDb, Rotten Tomatoes, Metacritic via OMDb; TMDB score always |
 | User reviews | Yes | TMDB user reviews on the detail screen |
 | Social media virals | Proxy only | "Trending this week" from TMDB. Real social signals are a later step |
@@ -30,8 +31,9 @@ compiled: it was written without a Mac, so expect a few small fixes on the first
 API for watch history, and logging in on the user's behalf breaks their terms. Options:
 - *Netflix CSV export* (in v1): Account > Profile > Viewing activity > Download all. Free and
   reliable, but manual and Netflix-only.
-- *Trakt* (next): one OAuth login; Trakt can pull history from Netflix, Plex, Kodi and others.
-  Free tier has been tightened in 2026, so many users would need Trakt VIP.
+- *Trakt* (in the app): one sign-in with a short code; brings in everything the user logged on
+  Trakt, including what media players and apps synced there. Since mid-2026 free Trakt accounts
+  can connect only one third-party app at a time (VIP can connect more).
 - *GDPR data requests* (Prime, Max, Disney+): users can request their data, but it takes days
   and every format is different. Possible later, not worth it for v1.
 - *"Services you pay for"* (in v1) plus "mark watched" covers the rest with no logins.
@@ -51,6 +53,8 @@ above a free tier), Google Trends, or a small backend that tracks TMDB popularit
 ## Code map
 
 - `Bijou/Services/TMDBClient.swift`: search, discover, recommendations, credits, trending, details
+- `Bijou/Services/TraktClient.swift`: Trakt device sign-in, token refresh, watched history
+- `Bijou/Services/KeychainStore.swift`: keeps the Trakt sign-in in the Keychain
 - `Bijou/Services/OMDbClient.swift`: IMDb / RT / Metacritic scores
 - `Bijou/Services/NetflixHistoryParser.swift`: CSV parsing and episode grouping
 - `Bijou/Services/RecommendationEngine.swift`: scoring and ranking
@@ -62,6 +66,6 @@ above a free tier), Google Trends, or a small backend that tracks TMDB popularit
 
 ## Known limits / next steps
 
-- API keys ship inside the app. Fine for testing; before release, move calls behind a small backend.
+- API keys (including the Trakt client secret) ship inside the app. Fine for testing; before release, move calls behind a small backend.
 - No accounts or sync: data lives on the device.
-- Trakt login, real social signals, notifications for new seasons, and a nicer visual design.
+- Real social signals, notifications for new seasons, and a nicer visual design.
