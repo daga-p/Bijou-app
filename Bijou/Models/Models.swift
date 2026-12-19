@@ -1,0 +1,185 @@
+import Foundation
+
+enum MediaType: String, Codable, Hashable {
+    case movie, tv
+
+    var label: String { self == .movie ? "Movie" : "Series" }
+}
+
+struct TitleID: Hashable, Codable {
+    let type: MediaType
+    let id: Int
+}
+
+/// A movie or a series, as returned by TMDB.
+struct Title: Identifiable, Hashable, Codable {
+    let type: MediaType
+    let tmdbID: Int
+    let name: String
+    let overview: String
+    let posterPath: String?
+    let backdropPath: String?
+    let year: String?
+    let genreIDs: [Int]
+    let voteAverage: Double
+    let voteCount: Int
+    let popularity: Double
+
+    var id: TitleID { TitleID(type: type, id: tmdbID) }
+
+    func posterURL(width: Int = 342) -> URL? {
+        posterPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w\(width)\($0)") }
+    }
+
+    func backdropURL(width: Int = 780) -> URL? {
+        backdropPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w\(width)\($0)") }
+    }
+}
+
+struct Person: Identifiable, Hashable, Codable {
+    let id: Int
+    let name: String
+    let profilePath: String?
+    let department: String?
+
+    var photoURL: URL? {
+        profilePath.flatMap { URL(string: "https://image.tmdb.org/t/p/w185\($0)") }
+    }
+}
+
+/// TMDB uses different genre ids for movies and series, so onboarding shows one
+/// friendly list and maps each entry to both.
+struct GenreOption: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let movieID: Int?
+    let tvID: Int?
+
+    static let all: [GenreOption] = [
+        .init(id: "action", name: "Action", movieID: 28, tvID: 10759),
+        .init(id: "adventure", name: "Adventure", movieID: 12, tvID: 10759),
+        .init(id: "animation", name: "Animation", movieID: 16, tvID: 16),
+        .init(id: "comedy", name: "Comedy", movieID: 35, tvID: 35),
+        .init(id: "crime", name: "Crime", movieID: 80, tvID: 80),
+        .init(id: "documentary", name: "Documentary", movieID: 99, tvID: 99),
+        .init(id: "drama", name: "Drama", movieID: 18, tvID: 18),
+        .init(id: "family", name: "Family", movieID: 10751, tvID: 10751),
+        .init(id: "fantasy", name: "Fantasy", movieID: 14, tvID: 10765),
+        .init(id: "history", name: "History", movieID: 36, tvID: nil),
+        .init(id: "horror", name: "Horror", movieID: 27, tvID: nil),
+        .init(id: "mystery", name: "Mystery", movieID: 9648, tvID: 9648),
+        .init(id: "romance", name: "Romance", movieID: 10749, tvID: nil),
+        .init(id: "scifi", name: "Sci-Fi", movieID: 878, tvID: 10765),
+        .init(id: "thriller", name: "Thriller", movieID: 53, tvID: nil),
+        .init(id: "war", name: "War & Politics", movieID: 10752, tvID: 10768),
+        .init(id: "western", name: "Western", movieID: 37, tvID: 37),
+        .init(id: "reality", name: "Reality", movieID: nil, tvID: 10764),
+    ]
+
+    static func named(forID id: Int, type: MediaType) -> String? {
+        all.first { (type == .movie ? $0.movieID : $0.tvID) == id }?.name
+    }
+}
+
+/// Streaming services the user subscribes to. Ids are TMDB / JustWatch provider ids.
+struct StreamingService: Identifiable, Hashable {
+    let id: Int
+    let name: String
+
+    static let common: [StreamingService] = [
+        .init(id: 8, name: "Netflix"),
+        .init(id: 1899, name: "Max"),
+        .init(id: 9, name: "Prime Video"),
+        .init(id: 337, name: "Disney+"),
+        .init(id: 350, name: "Apple TV+"),
+        .init(id: 15, name: "Hulu"),
+        .init(id: 531, name: "Paramount+"),
+        .init(id: 1773, name: "SkyShowtime"),
+    ]
+}
+
+struct UserProfile: Codable, Equatable {
+    var favoriteGenreKeys: Set<String> = []
+    var favoritePeople: [Person] = []
+    var favoriteTitles: [Title] = []
+    var serviceIDs: Set<Int> = []
+    var region: String = Locale.current.region?.identifier ?? "US"
+    var onboarded = false
+
+    func likedGenreIDs(for type: MediaType) -> Set<Int> {
+        Set(GenreOption.all
+            .filter { favoriteGenreKeys.contains($0.id) }
+            .compactMap { type == .movie ? $0.movieID : $0.tvID })
+    }
+}
+
+enum WatchSource: String, Codable {
+    case netflixImport, manual, trakt
+
+    var label: String {
+        switch self {
+        case .netflixImport: "Netflix import"
+        case .manual: "Added by you"
+        case .trakt: "Trakt"
+        }
+    }
+}
+
+struct WatchedItem: Identifiable, Codable, Hashable {
+    let title: Title
+    var source: WatchSource
+    var lastWatched: Date?
+    /// Number of views (episodes, for a series).
+    var count: Int
+
+    var id: TitleID { title.id }
+}
+
+// MARK: - Detail screen
+
+struct CastMember: Identifiable, Hashable {
+    let id: Int
+    let name: String
+    let character: String?
+    let profilePath: String?
+}
+
+struct Review: Identifiable, Hashable {
+    let id: String
+    let author: String
+    let content: String
+    let rating: Double?
+}
+
+struct WatchProvider: Identifiable, Hashable {
+    let id: Int
+    let name: String
+    let logoPath: String?
+
+    var logoURL: URL? { logoPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w92\($0)") } }
+}
+
+struct WhereToWatch: Hashable {
+    var link: URL?
+    var stream: [WatchProvider] = []
+    var rent: [WatchProvider] = []
+    var buy: [WatchProvider] = []
+}
+
+struct ExternalRatings: Hashable {
+    var imdb: String?
+    var imdbVotes: String?
+    var rottenTomatoes: String?
+    var metacritic: String?
+}
+
+struct TitleDetail {
+    let title: Title
+    let genres: [String]
+    let runtimeMinutes: Int?
+    let seasons: Int?
+    let imdbID: String?
+    let cast: [CastMember]
+    let reviews: [Review]
+    let whereToWatch: WhereToWatch?
+}

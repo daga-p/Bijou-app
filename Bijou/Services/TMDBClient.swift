@@ -1,0 +1,246 @@
+import Foundation
+
+enum APIError: LocalizedError {
+    case missingKey(String)
+    case http(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .missingKey(let name): "Missing \(name). Add it to Config/Secrets.xcconfig."
+        case .http(let code): "The server answered with status \(code)."
+        }
+    }
+}
+
+/// Thin client for The Movie Database (https://developer.themoviedb.org).
+/// TMDB gives us search, metadata, genres, cast, "more like this", user reviews,
+/// trending lists and where-to-watch data (supplied to TMDB by JustWatch).
+struct TMDBClient {
+    let token: String
+    var session: URLSession = .shared
+    private let base = URL(string: "https://api.themoviedb.org/3")!
+
+    static func fromBundle() -> TMDBClient? {
+        guard let token = Bundle.main.object(forInfoDictionaryKey: "TMDBReadToken") as? String,
+              !token.isEmpty, !token.hasPrefix("paste_"), !token.hasPrefix("$(") else { return nil }
+        return TMDBClient(token: token)
+    }
+
+    // MARK: Public API
+
+    func searchMulti(_ query: String) async throws -> [Title] {
+        let page: Page<MediaDTO> = try await get("search/multi", ["query": query, "include_adult": "false"])
+        return page.results.compactMap { $0.toTitle() }
+    }
+
+    func searchPeople(_ query: String) async throws -> [Person] {
+        let page: Page<PersonDTO> = try await get("search/person", ["query": query, "include_adult": "false"])
+        return page.results.map(\.person)
+    }
+
+    func recommendations(for id: TitleID) async throws -> [Title] {
+        let page: Page<MediaDTO> = try await get("\(id.type.rawValue)/\(id.id)/recommendations")
+        return page.results.compactMap { $0.toTitle(defaultType: id.type) }
+    }
+
+    func discover(_ type: MediaType, genreIDs: Set<Int>, serviceIDs: Set<Int>, region: String) async throws -> [Title] {
+        var query: [String: String] = [
+            "sort_by": "popularity.desc",
+            "vote_count.gte": type == .movie ? "300" : "150",
+            "include_adult": "false",
+        ]
+        if !genreIDs.isEmpty { query["with_genres"] = genreIDs.map(String.init).joined(separator: "|") }
+        if !serviceIDs.isEmpty {
+            query["with_watch_providers"] = serviceIDs.map(String.init).joined(separator: "|")
+            query["watch_region"] = region
+        }
+        let page: Page<MediaDTO> = try await get("discover/\(type.rawValue)", query)
+        return page.results.compactMap { $0.toTitle(defaultType: type) }
+    }
+
+    /// Best-known titles of a person, as cast.
+    func credits(for person: Person, limit: Int = 12) async throws -> [Title] {
+        let credits: CombinedCreditsDTO = try await get("person/\(person.id)/combined_credits")
+        return credits.cast
+            .compactMap { $0.toTitle() }
+            .sorted { $0.voteCount > $1.voteCount }
+            .prefix(limit)
+            .map { $0 }
+    }
+
+    func trending() async throws -> [Title] {
+        let page: Page<MediaDTO> = try await get("trending/all/week")
+        return page.results.compactMap { $0.toTitle() }
+    }
+
+    func detail(for id: TitleID, region: String) async throws -> TitleDetail {
+        let externals = id.type == .movie ? "credits,reviews,watch/providers" : "credits,reviews,watch/providers,external_ids"
+        let dto: DetailDTO = try await get("\(id.type.rawValue)/\(id.id)", ["append_to_response": externals])
+        return dto.toDetail(type: id.type, region: region)
+    }
+
+    // MARK: Plumbing
+
+    private func get<T: Decodable>(_ path: String, _ query: [String: String] = [:]) async throws -> T {
+        var comps = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
+        if !query.isEmpty {
+            comps.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        }
+        var req = URLRequest(url: comps.url!)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await session.data(for: req)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard (200..<300).contains(status) else { throw APIError.http(status) }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(T.self, from: data)
+    }
+}
+
+// MARK: - DTOs
+
+private struct Page<T: Decodable>: Decodable {
+    let results: [T]
+}
+
+struct MediaDTO: Decodable {
+    let id: Int
+    let mediaType: String?
+    let title: String?
+    let name: String?
+    let overview: String?
+    let posterPath: String?
+    let backdropPath: String?
+    let releaseDate: String?
+    let firstAirDate: String?
+    let genreIds: [Int]?
+    let voteAverage: Double?
+    let voteCount: Int?
+    let popularity: Double?
+
+    func toTitle(defaultType: MediaType? = nil) -> Title? {
+        let type: MediaType
+        switch mediaType {
+        case "movie": type = .movie
+        case "tv": type = .tv
+        case nil: guard let defaultType else { return nil }; type = defaultType
+        default: return nil // "person" results from multi search
+        }
+        guard let displayName = title ?? name else { return nil }
+        let date = releaseDate ?? firstAirDate ?? ""
+        return Title(
+            type: type,
+            tmdbID: id,
+            name: displayName,
+            overview: overview ?? "",
+            posterPath: posterPath,
+            backdropPath: backdropPath,
+            year: date.count >= 4 ? String(date.prefix(4)) : nil,
+            genreIDs: genreIds ?? [],
+            voteAverage: voteAverage ?? 0,
+            voteCount: voteCount ?? 0,
+            popularity: popularity ?? 0
+        )
+    }
+}
+
+private struct PersonDTO: Decodable {
+    let id: Int
+    let name: String
+    let profilePath: String?
+    let knownForDepartment: String?
+
+    var person: Person { Person(id: id, name: name, profilePath: profilePath, department: knownForDepartment) }
+}
+
+private struct CombinedCreditsDTO: Decodable {
+    let cast: [MediaDTO]
+}
+
+private struct DetailDTO: Decodable {
+    struct Genre: Decodable { let id: Int; let name: String }
+    struct Credits: Decodable { let cast: [Cast] }
+    struct Cast: Decodable { let id: Int; let name: String; let character: String?; let profilePath: String? }
+    struct Reviews: Decodable { let results: [ReviewDTO] }
+    struct ReviewDTO: Decodable {
+        struct AuthorDetails: Decodable { let rating: Double? }
+        let id: String
+        let author: String
+        let content: String
+        let authorDetails: AuthorDetails?
+    }
+    struct ExternalIDs: Decodable { let imdbId: String? }
+    struct Providers: Decodable { let results: [String: Country] }
+    struct Country: Decodable {
+        let link: String?
+        let flatrate: [Provider]?
+        let rent: [Provider]?
+        let buy: [Provider]?
+    }
+    struct Provider: Decodable { let providerId: Int; let providerName: String; let logoPath: String? }
+
+    // With .convertFromSnakeCase, raw values are the camel-cased JSON keys.
+    enum CodingKeys: String, CodingKey {
+        case id, title, name, overview, posterPath, backdropPath, releaseDate, firstAirDate
+        case genres, voteAverage, voteCount, popularity, runtime, episodeRunTime, numberOfSeasons
+        case imdbId, externalIds, credits, reviews
+        case watchProviders = "watch/providers"
+    }
+
+    let id: Int
+    let title: String?
+    let name: String?
+    let overview: String?
+    let posterPath: String?
+    let backdropPath: String?
+    let releaseDate: String?
+    let firstAirDate: String?
+    let genres: [Genre]?
+    let voteAverage: Double?
+    let voteCount: Int?
+    let popularity: Double?
+    let runtime: Int?
+    let episodeRunTime: [Int]?
+    let numberOfSeasons: Int?
+    let imdbId: String?
+    let externalIds: ExternalIDs?
+    let credits: Credits?
+    let reviews: Reviews?
+    let watchProviders: Providers?
+
+    func toDetail(type: MediaType, region: String) -> TitleDetail {
+        let date = releaseDate ?? firstAirDate ?? ""
+        let title = Title(
+            type: type, tmdbID: id, name: self.title ?? name ?? "Untitled",
+            overview: overview ?? "", posterPath: posterPath, backdropPath: backdropPath,
+            year: date.count >= 4 ? String(date.prefix(4)) : nil,
+            genreIDs: genres?.map(\.id) ?? [], voteAverage: voteAverage ?? 0,
+            voteCount: voteCount ?? 0, popularity: popularity ?? 0
+        )
+        let mapProviders: ([Provider]?) -> [WatchProvider] = { list in
+            (list ?? []).map { WatchProvider(id: $0.providerId, name: $0.providerName, logoPath: $0.logoPath) }
+        }
+        let country = watchProviders?.results[region]
+        let whereToWatch = country.map {
+            WhereToWatch(link: $0.link.flatMap(URL.init(string:)),
+                         stream: mapProviders($0.flatrate),
+                         rent: mapProviders($0.rent),
+                         buy: mapProviders($0.buy))
+        }
+        return TitleDetail(
+            title: title,
+            genres: genres?.map(\.name) ?? [],
+            runtimeMinutes: runtime ?? episodeRunTime?.first,
+            seasons: numberOfSeasons,
+            imdbID: imdbId ?? externalIds?.imdbId,
+            cast: (credits?.cast ?? []).prefix(12).map {
+                CastMember(id: $0.id, name: $0.name, character: $0.character, profilePath: $0.profilePath)
+            },
+            reviews: (reviews?.results ?? []).map {
+                Review(id: $0.id, author: $0.author, content: $0.content, rating: $0.authorDetails?.rating)
+            },
+            whereToWatch: whereToWatch
+        )
+    }
+}
