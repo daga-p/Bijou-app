@@ -2,15 +2,22 @@ import Foundation
 
 /// Trakt (https://trakt.tv) keeps a log of what people watch, and many apps and
 /// media players sync to it. We sign in with Trakt's device flow (the user types
-/// a short code on trakt.tv/activate), then read their watched movies and shows.
+/// a short code on Trakt's activate page), then read their watched movies and shows.
+///
+/// Only a Client ID is needed: Trakt no longer issues a Client Secret to new apps
+/// and treats it as deprecated for user sign-in. Sign-in routes live on
+/// auth.trakt.tv; everything else stays on api.trakt.tv.
+/// Docs: https://developer.trakt.tv/docs/authentication-oauth
 ///
 /// Note: since mid-2026, free Trakt accounts can connect only one third-party
 /// app at a time; VIP accounts can connect more.
 struct TraktClient {
     let clientID: String
-    let clientSecret: String
     var session: URLSession = .shared
     private let base = URL(string: "https://api.trakt.tv")!
+    private let authBase = URL(string: "https://auth.trakt.tv")!
+    /// Must match the redirect URI registered for the Trakt app.
+    static let redirectURI = "urn:ietf:wg:oauth:2.0:oob"
 
     static func fromBundle() -> TraktClient? {
         func value(_ key: String) -> String? {
@@ -18,8 +25,8 @@ struct TraktClient {
                   !v.isEmpty, !v.hasPrefix("$(") else { return nil }
             return v
         }
-        guard let id = value("TraktClientID"), let secret = value("TraktClientSecret") else { return nil }
-        return TraktClient(clientID: id, clientSecret: secret)
+        guard let id = value("TraktClientID") else { return nil }
+        return TraktClient(clientID: id)
     }
 
     enum TraktError: LocalizedError, Equatable {
@@ -66,7 +73,7 @@ struct TraktClient {
     /// Call every `interval` seconds until it returns a token or throws.
     func poll(_ code: DeviceCode) async throws -> PollResult {
         let (data, status) = try await post("oauth/device/token", [
-            "code": code.deviceCode, "client_id": clientID, "client_secret": clientSecret,
+            "code": code.deviceCode, "client_id": clientID,
         ])
         switch status {
         case 200: return .token(try Self.decodeToken(data))
@@ -82,15 +89,15 @@ struct TraktClient {
 
     func refresh(_ token: TraktToken) async throws -> TraktToken {
         let (data, status) = try await post("oauth/token", [
-            "refresh_token": token.refreshToken, "client_id": clientID, "client_secret": clientSecret,
-            "redirect_uri": "urn:ietf:wg:oauth:2.0:oob", "grant_type": "refresh_token",
+            "refresh_token": token.refreshToken, "client_id": clientID,
+            "redirect_uri": Self.redirectURI, "grant_type": "refresh_token",
         ])
         guard status == 200 else { throw status == 400 || status == 401 ? TraktError.unauthorized : Self.error(for: status) }
         return try Self.decodeToken(data)
     }
 
     func revoke(_ token: TraktToken) async {
-        _ = try? await post("oauth/revoke", ["token": token.accessToken, "client_id": clientID, "client_secret": clientSecret])
+        _ = try? await post("oauth/revoke", ["token": token.accessToken, "client_id": clientID])
     }
 
     // MARK: History
@@ -141,7 +148,8 @@ struct TraktClient {
     }
 
     private func post(_ path: String, _ body: [String: String]) async throws -> (Data, Int) {
-        var req = URLRequest(url: base.appending(path: path))
+        // All OAuth routes (device code/token, refresh, revoke) are on auth.trakt.tv.
+        var req = URLRequest(url: authBase.appending(path: path))
         req.httpMethod = "POST"
         applyHeaders(&req)
         req.httpBody = try JSONEncoder().encode(body)

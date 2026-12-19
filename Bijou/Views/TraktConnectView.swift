@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Trakt device sign-in: show a short code, the user enters it on trakt.tv/activate,
+/// Trakt device sign-in: show a short code, the user enters it on Trakt's activate page,
 /// and we poll until Trakt confirms. Then the history import starts.
 struct TraktConnectView: View {
     @Environment(AppStore.self) private var store
@@ -29,7 +29,7 @@ struct TraktConnectView: View {
                         Button {
                             if let url = URL(string: code.verificationUrl) { openURL(url) }
                         } label: {
-                            Label("Open trakt.tv/activate", systemImage: "safari")
+                            Label("Open \(code.verificationUrl.replacingOccurrences(of: "https://", with: ""))", systemImage: "safari")
                         }
                         .buttonStyle(.borderedProminent)
 

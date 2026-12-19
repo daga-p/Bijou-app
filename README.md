@@ -10,7 +10,8 @@ compiled: it was written without a Mac, so expect a few small fixes on the first
 2. Get a free TMDB key: themoviedb.org > Settings > API > **API Read Access Token**.
 3. `cp Config/Secrets.example.xcconfig Config/Secrets.xcconfig` and paste the token.
    Optionally add an OMDb key for IMDb / Rotten Tomatoes / Metacritic scores, and Trakt app
-   keys (app.trakt.tv/settings/apps, redirect URI `urn:ietf:wg:oauth:2.0:oob`) for Connect Trakt.
+   Client ID (create an app at developer.trakt.tv/apps, redirect URI `urn:ietf:wg:oauth:2.0:oob`)
+   for Connect Trakt. Trakt no longer issues a Client Secret, and Bijou doesn't need one.
 4. `xcodegen` then open `Bijou.xcodeproj` and run on a simulator.
 
 ## What's in v1
@@ -69,6 +70,6 @@ above a free tier), Google Trends, or a small backend that tracks TMDB popularit
 
 ## Known limits / next steps
 
-- API keys (including the Trakt client secret) ship inside the app. Fine for testing; before release, move calls behind a small backend.
+- API keys ship inside the app. Fine for testing; before release, move calls behind a small backend.
 - No accounts or sync: data lives on the device.
 - Real social signals, notifications for new seasons, and a nicer visual design.
