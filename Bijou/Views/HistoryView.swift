@@ -17,13 +17,21 @@ struct HistoryView: View {
             List {
                 Section {
                     Button { showImporter = true } label: {
-                        SourceRow(name: "Netflix", detail: importing ? "Importing…" : "Import your viewing history (CSV)", icon: "square.and.arrow.down", available: true)
+                        SourceRow(name: "Import a file",
+                                  detail: importing ? "Importing…" : "From Netflix, Letterboxd, IMDb or TV Time. Bijou works out which.",
+                                  icon: "square.and.arrow.down", available: true)
                     }
                     .disabled(importing)
                     if let importStatus { Text(importStatus).font(.footnote).foregroundStyle(.secondary) }
-                    DisclosureGroup("How to get the Netflix file") {
-                        Text("On netflix.com go to Account, pick your profile, open Viewing activity, scroll down and tap Download all. Save the file to Files, then import it here.")
-                            .font(.footnote)
+                    DisclosureGroup("How to get your file") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("**Netflix:** on netflix.com go to Account, pick your profile, open Viewing activity, scroll down and tap Download all.")
+                            Text("**Letterboxd:** on letterboxd.com go to Settings, Data, Export your data. Unzip it, then pick watched.csv, ratings.csv or watchlist.csv.")
+                            Text("**IMDb:** on imdb.com open Your ratings or Your watchlist and choose Export.")
+                            Text("**TV Time:** use the CSV files from the data export you requested before it closed.")
+                            Text("Save the file to Files on your iPhone, then import it here. You can pick several files at once.")
+                        }
+                        .font(.footnote)
                     }
                     traktRows
                     SourceRow(name: "Max, Prime Video, Disney+", detail: "These services have no history API. Mark titles as watched instead.", icon: "info.circle", available: false)
@@ -31,6 +39,8 @@ struct HistoryView: View {
                     Text("Your sources")
                 }
                 .listRowBackground(Velvet.surface)
+
+                comingUpSection
 
                 if !store.watchlist.isEmpty {
                     Section("Saved for later (\(store.watchlist.count))") {
@@ -45,7 +55,7 @@ struct HistoryView: View {
 
                 Section("Seen (\(store.watched.count))") {
                     if store.watched.isEmpty {
-                        Text("Nothing yet. Tap Seen or a thumb on any title, connect Trakt or import your Netflix history.").foregroundStyle(.secondary)
+                        Text("Nothing yet. Tap Seen or a thumb on any title, connect Trakt or import a file.").foregroundStyle(.secondary)
                     }
                     ForEach(store.watched.sorted { ($0.lastWatched ?? .distantPast) > ($1.lastWatched ?? .distantPast) }) { item in
                         NavigationLink(value: item.title) {
@@ -67,10 +77,26 @@ struct HistoryView: View {
                     }
                 }
                 .listRowBackground(Velvet.surface)
+
+                if !store.hidden.isEmpty {
+                    Section {
+                        DisclosureGroup("Hidden with Not for me (\(store.hidden.count))") {
+                            ForEach(store.hidden) { title in
+                                HStack {
+                                    TitleRow(title: title)
+                                    Button("Restore") { withAnimation(.snappy) { store.unhide(title) } }
+                                        .buttonStyle(.borderless)
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                            }
+                        }
+                    }
+                    .listRowBackground(Velvet.surface)
+                }
             }
             .scrollContentBackground(.hidden)
             .background(Velvet.ground.ignoresSafeArea())
-            .navigationTitle("Seen")
+            .navigationTitle("Library")
             .navigationDestination(for: Title.self) { TitleDetailView(title: $0) }
             .toolbar {
                 Button("Edit taste") { editingProfile = true }
@@ -95,9 +121,10 @@ struct HistoryView: View {
             .sheet(isPresented: $showTraktConnect) {
                 TraktConnectView { Task { await importTrakt() } }
             }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
-                guard case .success(let url) = result else { return }
-                Task { await importFile(url) }
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.commaSeparatedText, .plainText],
+                          allowsMultipleSelection: true) { result in
+                guard case .success(let urls) = result else { return }
+                Task { await importFiles(urls) }
             }
         }
     }
@@ -142,17 +169,73 @@ struct HistoryView: View {
         }
     }
 
-    private func importFile(_ url: URL) async {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let csv = try? String(contentsOf: url, encoding: .utf8) else {
-            importStatus = "Couldn't read that file."
-            return
+    /// "Coming up": next episodes of followed series, and a nudge to follow the ones the user loved.
+    @ViewBuilder
+    private var comingUpSection: some View {
+        let suggestions = store.lovedSeriesNotFollowed
+        if !store.following.isEmpty || !suggestions.isEmpty {
+            Section("Coming up") {
+                ForEach(store.upcoming) { episode in
+                    NavigationLink(value: episode.show) {
+                        HStack(spacing: 12) {
+                            PosterView(url: episode.show.posterURL(width: 185), width: 44, radius: 8)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(episode.show.name).font(.headline).lineLimit(1)
+                                Text(episode.isSeasonStart ? "Season \(episode.season) starts" : "Season \(episode.season), episode \(episode.episode)")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            Text(Calendar.current.isDateInToday(episode.airDate) ? "Today" : episode.airDate.formatted(.dateTime.day().month(.abbreviated)))
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(Velvet.pink)
+                        }
+                    }
+                }
+                if store.upcoming.isEmpty, !store.following.isEmpty {
+                    Text("No dates announced yet for the \(store.following.count) series you follow. Bijou keeps checking.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if !suggestions.isEmpty {
+                    Button {
+                        Task { await followLoved(suggestions) }
+                    } label: {
+                        SourceRow(name: "Follow the \(suggestions.count) series you loved",
+                                  detail: "Get an alert when a new season or episode arrives",
+                                  icon: "bell.badge", available: true)
+                    }
+                }
+            }
+            .listRowBackground(Velvet.surface)
         }
+    }
+
+    private func followLoved(_ shows: [Title]) async {
+        if await EpisodeAlerts.status() == .notDetermined { _ = await EpisodeAlerts.requestPermission() }
+        for show in shows where !store.isFollowing(show) { store.following.append(show) }
+        store.save()
+        await store.refreshUpcoming()
+    }
+
+    private func importFiles(_ urls: [URL]) async {
         importing = true
-        let (matched, total) = await store.importNetflix(csv: csv)
-        importing = false
-        importStatus = total == 0 ? "No titles found in that file." : "Matched \(matched) of \(total) titles."
+        defer { importing = false }
+        var messages: [String] = []
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let csv = (try? String(contentsOf: url, encoding: .utf8)) ?? (try? String(contentsOf: url, encoding: .isoLatin1)) else {
+                messages.append("Couldn't read \(url.lastPathComponent).")
+                continue
+            }
+            if let summary = await store.importHistory(csv: csv, fileName: url.lastPathComponent) {
+                messages.append(summary.message)
+            } else {
+                messages.append("\(url.lastPathComponent) doesn't look like a history file Bijou knows.")
+            }
+            importStatus = messages.joined(separator: "\n")
+        }
+        importStatus = messages.joined(separator: "\n")
+        await store.refresh()
     }
 }
 

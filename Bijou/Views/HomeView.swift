@@ -6,6 +6,7 @@ struct HomeView: View {
     @Environment(AppStore.self) private var store
     @State private var filter: MediaType? = nil
     @State private var trendingTab = TrendingTab.acclaimed
+    @State private var showPrism = false
 
     enum TrendingTab: String, CaseIterable, Identifiable {
         case acclaimed = "New and acclaimed"
@@ -36,6 +37,8 @@ struct HomeView: View {
                     }
                     if !store.acclaimed.isEmpty || !store.trending.isEmpty { trendingSection }
                     pickSection
+                    PrismCard { showPrism = true }
+                        .padding(.horizontal, 24)
                     if picks.count > 5 { moreSection }
                     Text("Data from TMDB.")
                         .font(.caption2)
@@ -51,6 +54,7 @@ struct HomeView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Title.self) { TitleDetailView(title: $0) }
+            .sheet(isPresented: $showPrism) { PrismView() }
             .refreshable { await store.refresh() }
             .task { if store.recommendations.isEmpty { await store.refresh() } }
         }
@@ -191,8 +195,8 @@ struct HomeView: View {
                 withAnimation(.snappy) { store.toggleWatchlist(title) }
             }
             .frame(maxWidth: .infinity)
-            RoundAction(icon: "hand.thumbsdown", label: "Not for me") {
-                withAnimation(.snappy) { store.rate(title, .down) }
+            RoundAction(icon: "eye.slash", label: "Not for me") {
+                withAnimation(.snappy) { store.hide(title) }
             }
             .frame(maxWidth: .infinity)
             RoundAction(icon: "checkmark", label: "Seen") {

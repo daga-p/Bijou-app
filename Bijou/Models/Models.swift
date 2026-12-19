@@ -119,15 +119,32 @@ enum Rating: String, Codable {
 }
 
 enum WatchSource: String, Codable {
-    case netflixImport, manual, trakt
+    case netflixImport, manual, trakt, letterboxd, imdb, tvTime, fileImport
 
     var label: String {
         switch self {
         case .netflixImport: "Netflix import"
         case .manual: "Added by you"
         case .trakt: "Trakt"
+        case .letterboxd: "Letterboxd import"
+        case .imdb: "IMDb import"
+        case .tvTime: "TV Time import"
+        case .fileImport: "File import"
         }
     }
+}
+
+/// The next episode of a series the user follows.
+struct UpcomingEpisode: Identifiable, Codable, Hashable {
+    let show: Title
+    let season: Int
+    let episode: Int
+    let name: String?
+    let airDate: Date
+
+    var id: TitleID { show.id }
+    /// The first episode of a season gets a louder alert.
+    var isSeasonStart: Bool { episode == 1 }
 }
 
 struct WatchedItem: Identifiable, Codable, Hashable {

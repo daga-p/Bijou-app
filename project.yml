@@ -25,6 +25,11 @@ targets:
         TMDBReadToken: $(TMDB_READ_TOKEN)
         OMDbAPIKey: $(OMDB_API_KEY)
         TraktClientID: $(TRAKT_CLIENT_ID)
+        CFBundleURLTypes:
+          - CFBundleURLName: com.example.bijou
+            CFBundleURLSchemes: [bijou]
+        BGTaskSchedulerPermittedIdentifiers: [com.example.bijou.refresh]
+        UIBackgroundModes: [fetch]
   BijouTests:
     type: bundle.unit-test
     platform: iOS

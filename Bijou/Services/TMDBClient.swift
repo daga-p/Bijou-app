@@ -58,6 +58,66 @@ struct TMDBClient {
         return page.results.compactMap { $0.toTitle(defaultType: type) }
     }
 
+    /// A richer discover query, used by Prism, Duet and Ask Bijou.
+    struct DiscoverFilter {
+        var genreIDs: Set<Int> = []
+        var excludedGenreIDs: Set<Int> = []
+        var minRuntime: Int? = nil
+        var maxRuntime: Int? = nil
+        var minYear: Int? = nil
+        var maxYear: Int? = nil
+        var minRating: Double? = nil
+        var minVotes: Int? = nil
+        var serviceIDs: Set<Int> = []
+        var region = "US"
+        var sortByRating = false
+        var page = 1
+    }
+
+    func discover(_ type: MediaType, filter: DiscoverFilter) async throws -> [Title] {
+        var query: [String: String] = [
+            "sort_by": filter.sortByRating ? "vote_average.desc" : "popularity.desc",
+            "vote_count.gte": String(filter.minVotes ?? (type == .movie ? 300 : 150)),
+            "include_adult": "false",
+            "page": String(filter.page),
+        ]
+        if !filter.genreIDs.isEmpty { query["with_genres"] = filter.genreIDs.sorted().map(String.init).joined(separator: "|") }
+        if !filter.excludedGenreIDs.isEmpty {
+            query["without_genres"] = filter.excludedGenreIDs.sorted().map(String.init).joined(separator: ",")
+        }
+        if let min = filter.minRuntime { query["with_runtime.gte"] = String(min) }
+        if let max = filter.maxRuntime { query["with_runtime.lte"] = String(max) }
+        if let rating = filter.minRating { query["vote_average.gte"] = String(rating) }
+        let dateKey = type == .movie ? "primary_release_date" : "first_air_date"
+        if let year = filter.minYear { query["\(dateKey).gte"] = "\(year)-01-01" }
+        if let year = filter.maxYear { query["\(dateKey).lte"] = "\(year)-12-31" }
+        if !filter.serviceIDs.isEmpty {
+            query["with_watch_providers"] = filter.serviceIDs.sorted().map(String.init).joined(separator: "|")
+            query["watch_region"] = filter.region
+        }
+        let page: Page<MediaDTO> = try await get("discover/\(type.rawValue)", query)
+        return page.results.compactMap { $0.toTitle(defaultType: type) }
+    }
+
+    /// Looks a title up by its IMDb id ("tt1234567"), for IMDb imports.
+    func find(imdbID: String) async throws -> Title? {
+        let found: FindDTO = try await get("find/\(imdbID)", ["external_source": "imdb_id"])
+        if let movie = found.movieResults?.first { return movie.toTitle(defaultType: .movie) }
+        return found.tvResults?.first?.toTitle(defaultType: .tv)
+    }
+
+    /// The next episode of a series that has an air date, if TMDB knows one.
+    func nextEpisode(for show: Title) async throws -> UpcomingEpisode? {
+        let dto: NextEpisodeDTO = try await get("tv/\(show.tmdbID)")
+        guard let next = dto.nextEpisodeToAir, let raw = next.airDate else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let date = formatter.date(from: raw) else { return nil }
+        return UpcomingEpisode(show: show, season: next.seasonNumber ?? 1, episode: next.episodeNumber ?? 1,
+                               name: next.name, airDate: date)
+    }
+
     /// Best-known titles of a person, as cast.
     func credits(for person: Person, limit: Int = 12) async throws -> [Title] {
         let credits: CombinedCreditsDTO = try await get("person/\(person.id)/combined_credits")
@@ -180,6 +240,21 @@ struct MediaDTO: Decodable {
             popularity: popularity ?? 0
         )
     }
+}
+
+private struct FindDTO: Decodable {
+    let movieResults: [MediaDTO]?
+    let tvResults: [MediaDTO]?
+}
+
+private struct NextEpisodeDTO: Decodable {
+    struct Episode: Decodable {
+        let airDate: String?
+        let episodeNumber: Int?
+        let seasonNumber: Int?
+        let name: String?
+    }
+    let nextEpisodeToAir: Episode?
 }
 
 private struct PersonDTO: Decodable {
