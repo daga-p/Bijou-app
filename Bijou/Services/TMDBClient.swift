@@ -73,6 +73,29 @@ struct TMDBClient {
         return page.results.compactMap { $0.toTitle() }
     }
 
+    /// New releases (last 75 days) that audiences rate 7 or higher.
+    func newAndAcclaimed() async throws -> [Title] {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        let today = Date.now
+        let from = Calendar.current.date(byAdding: .day, value: -75, to: today) ?? today
+        var all: [Title] = []
+        for type in [MediaType.movie, .tv] {
+            let dateKey = type == .movie ? "primary_release_date" : "first_air_date"
+            let query: [String: String] = [
+                "sort_by": "popularity.desc",
+                "vote_average.gte": "7",
+                "vote_count.gte": type == .movie ? "80" : "40",
+                "include_adult": "false",
+                "\(dateKey).gte": formatter.string(from: from),
+                "\(dateKey).lte": formatter.string(from: today),
+            ]
+            let page: Page<MediaDTO> = try await get("discover/\(type.rawValue)", query)
+            all += page.results.compactMap { $0.toTitle(defaultType: type) }
+        }
+        return all.sorted { $0.popularity > $1.popularity }
+    }
+
     func detail(for id: TitleID, region: String) async throws -> TitleDetail {
         let externals = id.type == .movie ? "credits,reviews,watch/providers" : "credits,reviews,watch/providers,external_ids"
         let dto: DetailDTO = try await get("\(id.type.rawValue)/\(id.id)", ["append_to_response": externals])

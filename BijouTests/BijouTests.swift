@@ -86,4 +86,23 @@ final class TraktDecodingTests: XCTestCase {
         XCTAssertEqual(store.watched.count, 1)
         XCTAssertEqual(store.watched.first?.count, 12)
     }
+
+    @MainActor
+    func testThumbMarksSeenAndSecondTapClearsIt() {
+        let store = AppStore(tmdb: nil, omdb: nil, trakt: nil)
+        store.watched = []
+        store.watchlist = []
+        let title = Title(type: .movie, tmdbID: 693134, name: "Dune: Part Two", overview: "", posterPath: nil, backdropPath: nil,
+                          year: "2024", genreIDs: [878], voteAverage: 8.2, voteCount: 5000, popularity: 80)
+        store.toggleWatchlist(title)
+        XCTAssertTrue(store.isInWatchlist(title))
+        store.rate(title, .up)
+        XCTAssertTrue(store.watchedIDs.contains(title.id))
+        XCTAssertEqual(store.rating(for: title.id), .up)
+        XCTAssertFalse(store.isInWatchlist(title))
+        store.rate(title, .up)
+        XCTAssertNil(store.rating(for: title.id))
+        XCTAssertTrue(store.watchedIDs.contains(title.id))
+        store.removeWatched(title.id)
+    }
 }

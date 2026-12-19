@@ -55,11 +55,11 @@ struct Chip: View {
                 if selected { Image(systemName: "checkmark").font(.caption.bold()) }
                 Text(label)
             }
-            .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(selected ? Color.accentColor : Color(.secondarySystemBackground), in: Capsule())
-            .foregroundStyle(selected ? Color.white : Color.primary)
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .background(selected ? Velvet.pink : Velvet.surface2, in: Capsule())
+            .foregroundStyle(selected ? BijouColor.night : Color.white)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -69,16 +69,18 @@ struct Chip: View {
 struct PosterView: View {
     let url: URL?
     var width: CGFloat = 80
+    var radius: CGFloat = 12
+    var showsIcon = true
 
     var body: some View {
         AsyncImage(url: url) { image in
             image.resizable().scaledToFill()
         } placeholder: {
-            Rectangle().fill(Color(.tertiarySystemFill))
-                .overlay(Image(systemName: "film").foregroundStyle(.secondary))
+            Rectangle().fill(Velvet.surface2)
+                .overlay(Image(systemName: "film").foregroundStyle(Velvet.muted).opacity(showsIcon ? 1 : 0))
         }
         .frame(width: width, height: width * 1.5)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 
@@ -95,7 +97,7 @@ struct RatingBadge: View {
         .frame(minWidth: 64)
         .padding(.vertical, 8)
         .padding(.horizontal, 6)
-        .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+        .background(Velvet.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
@@ -117,12 +119,12 @@ struct TitleRow: View {
                             .labelStyle(.titleAndIcon)
                     }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Velvet.muted)
                 if trending {
                     Label("Trending", systemImage: "flame.fill").font(.caption.bold()).foregroundStyle(.orange)
                 }
                 ForEach(reasons, id: \.self) { reason in
-                    Text(reason).font(.caption).foregroundStyle(.tint)
+                    Text(reason).font(.caption).foregroundStyle(BijouColor.blush)
                 }
             }
             Spacer(minLength: 0)

@@ -38,6 +38,9 @@ struct Recommendation: Identifiable, Hashable {
     let isTrending: Bool
 
     var id: TitleID { title.id }
+
+    /// The ranking score shown as a friendly "match" figure between 60 and 99.
+    var matchPercent: Int { min(99, max(60, Int((72 + score * 2.2).rounded()))) }
 }
 
 /// Merges candidates from every source and ranks them. Pure and synchronous so it

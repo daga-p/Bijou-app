@@ -17,7 +17,9 @@ compiled: it was written without a Mac, so expect a few small fixes on the first
 
 | Feature you asked for | v1 | How |
 |---|---|---|
-| Short onboarding: genres, actors, movies, series | Yes | 4 steps: genres, people search, favourite titles search, services you pay for |
+| Short onboarding: genres, actors, movies, series | Yes | Welcome screen, then 4 steps: genres, "Seen any of these?" with thumbs (plus search), people search, services you pay for |
+| Mark as seen, thumbs up / down | Yes | One tap on tonight's pick, on every row, in the bar on the detail screen, or long-press any poster. A thumb also marks the title as seen |
+| Trending now | Yes | Top of home: "New and acclaimed" (released in the last 75 days, rated 7+ on TMDB) and "Buzzing this week" (TMDB weekly trending) |
 | Recommendations | Yes | Merges "more like this" from favourites and history, favourite actors' best work, popular titles in your genres on your services, and weekly trending. Ranked on-device (`RecommendationEngine.swift`) with "why" labels |
 | Connect streaming accounts / history | Partly | Trakt sign-in, Netflix CSV import (matched to TMDB), manual "mark watched". Others: see below |
 | IMDb score | Yes, with OMDb key | IMDb, Rotten Tomatoes, Metacritic via OMDb; TMDB score always |
@@ -52,6 +54,7 @@ above a free tier), Google Trends, or a small backend that tracks TMDB popularit
 
 ## Code map
 
+- `Bijou/Views/Components/Velvet.swift`: the dark "Velvet" theme, buttons and quick actions
 - `Bijou/Services/TMDBClient.swift`: search, discover, recommendations, credits, trending, details
 - `Bijou/Services/TraktClient.swift`: Trakt device sign-in, token refresh, watched history
 - `Bijou/Services/KeychainStore.swift`: keeps the Trakt sign-in in the Keychain

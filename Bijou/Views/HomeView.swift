@@ -1,66 +1,322 @@
 import SwiftUI
 
+/// Home: what's trending at the top, then tonight's pick and more picks,
+/// each with one-tap Seen and thumbs.
 struct HomeView: View {
     @Environment(AppStore.self) private var store
     @State private var filter: MediaType? = nil
+    @State private var trendingTab = TrendingTab.acclaimed
+
+    enum TrendingTab: String, CaseIterable, Identifiable {
+        case acclaimed = "New and acclaimed"
+        case buzzing = "Buzzing this week"
+        var id: String { rawValue }
+    }
 
     private var picks: [Recommendation] {
         store.recommendations.filter { filter == nil || $0.title.type == filter }
     }
 
+    private var trendingTitles: [Title] {
+        Array((trendingTab == .acclaimed ? store.acclaimed : store.trending).prefix(15))
+    }
+
     var body: some View {
         NavigationStack {
-            List {
-                Picker("Type", selection: $filter) {
-                    Text("All").tag(MediaType?.none)
-                    Text("Movies").tag(MediaType?.some(.movie))
-                    Text("Series").tag(MediaType?.some(.tv))
-                }
-                .pickerStyle(.segmented)
-                .listRowSeparator(.hidden)
-
-                if let error = store.lastError {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                }
-
-                if !store.trending.isEmpty && filter == nil {
-                    Section("Everyone's watching") {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(spacing: 12) {
-                                ForEach(store.trending.prefix(15)) { title in
-                                    NavigationLink(value: title) {
-                                        PosterView(url: title.posterURL(width: 185), width: 100)
-                                    }
-                                }
-                            }
-                        }
-                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    header
+                    if let error = store.lastError {
+                        Label(error, systemImage: "exclamationmark.triangle")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 24)
                     }
+                    if !store.acclaimed.isEmpty || !store.trending.isEmpty { trendingSection }
+                    pickSection
+                    if picks.count > 1 { moreSection }
+                    Text("Data from TMDB.")
+                        .font(.caption2)
+                        .foregroundStyle(Velvet.muted)
+                        .padding(.horizontal, 24)
                 }
-
-                Section("Top picks for you") {
-                    ForEach(picks.prefix(60)) { rec in
-                        NavigationLink(value: rec.title) {
-                            TitleRow(title: rec.title, reasons: rec.reasons, trending: rec.isTrending)
-                        }
-                        .swipeActions {
-                            Button("Seen it") { store.markWatched(rec.title) }.tint(.green)
-                        }
-                    }
-                }
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
-            .listStyle(.plain)
+            .background(Velvet.ground.ignoresSafeArea())
             .overlay {
                 if store.isLoading && store.recommendations.isEmpty { ProgressView("Finding picks…") }
             }
-            .navigationTitle("For you")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { BijouMark().frame(width: 28, height: 28) }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Title.self) { TitleDetailView(title: $0) }
             .refreshable { await store.refresh() }
             .task { if store.recommendations.isEmpty { await store.refresh() } }
         }
+    }
+
+    private var header: some View {
+        HStack {
+            BijouLogo(size: 22).foregroundStyle(.white)
+            Spacer()
+            Text(Date.now.formatted(.dateTime.weekday(.wide)))
+                .font(.subheadline)
+                .foregroundStyle(Velvet.muted)
+        }
+        .padding(.horizontal, 24)
+    }
+
+    // MARK: Trending
+
+    private var trendingSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "flame").foregroundStyle(Velvet.pink).accessibilityHidden(true)
+                SectionTitle(text: "Trending now")
+            }
+            .padding(.horizontal, 24)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(TrendingTab.allCases) { tab in
+                        Button {
+                            trendingTab = tab
+                        } label: {
+                            Text(tab.rawValue)
+                                .font(.subheadline.weight(trendingTab == tab ? .bold : .semibold))
+                                .foregroundStyle(trendingTab == tab ? BijouColor.night : Color.white)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 44)
+                                .background(trendingTab == tab ? Color.white : Velvet.surface, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(trendingTab == tab ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 24)
+            }
+
+            if trendingTitles.isEmpty {
+                Text("Nothing here right now. Pull down to refresh.")
+                    .font(.footnote)
+                    .foregroundStyle(Velvet.muted)
+                    .padding(.horizontal, 24)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 10) {
+                        ForEach(Array(trendingTitles.enumerated()), id: \.element.id) { index, title in
+                            NavigationLink(value: title) {
+                                TrendingCard(rank: index + 1, title: title)
+                            }
+                            .buttonStyle(.plain)
+                            .quickActions(for: title)
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                }
+            }
+        }
+    }
+
+    // MARK: Tonight's pick
+
+    private var pickSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                SectionTitle(text: "Tonight's pick for you")
+                Spacer()
+                Menu {
+                    Picker("Show", selection: $filter) {
+                        Text("All").tag(MediaType?.none)
+                        Text("Movies").tag(MediaType?.some(.movie))
+                        Text("Series").tag(MediaType?.some(.tv))
+                    }
+                } label: {
+                    Image(systemName: "line.3.horizontal.decrease")
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(Velvet.surface, in: Circle())
+                }
+                .accessibilityLabel("Filter picks")
+            }
+
+            if let pick = picks.first {
+                NavigationLink(value: pick.title) {
+                    HeroCard(rec: pick)
+                }
+                .buttonStyle(.plain)
+                .quickActions(for: pick.title)
+
+                HStack(alignment: .top) {
+                    RoundAction(icon: "bookmark", label: "Later") {
+                        withAnimation(.snappy) { store.toggleWatchlist(pick.title) }
+                    }
+                    .frame(maxWidth: .infinity)
+                    RoundAction(icon: "hand.thumbsdown", label: "Not for me") {
+                        withAnimation(.snappy) { store.rate(pick.title, .down) }
+                    }
+                    .frame(maxWidth: .infinity)
+                    RoundAction(icon: "checkmark", label: "Seen") {
+                        withAnimation(.snappy) { store.markWatched(pick.title) }
+                    }
+                    .frame(maxWidth: .infinity)
+                    RoundAction(icon: "hand.thumbsup", label: "Loved it", active: true) {
+                        withAnimation(.snappy) { store.rate(pick.title, .up) }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .padding(.top, 2)
+            } else if !store.isLoading {
+                Text("You're all caught up. Pull down to refresh your picks.")
+                    .font(.callout)
+                    .foregroundStyle(Velvet.muted)
+            }
+        }
+        .padding(.horizontal, 24)
+    }
+
+    private var moreSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(text: "More for you")
+            LazyVStack(spacing: 12) {
+                ForEach(Array(picks.dropFirst().prefix(40))) { rec in
+                    PickRow(rec: rec)
+                }
+            }
+        }
+        .padding(.horizontal, 24)
+    }
+}
+
+/// Poster with its place in the chart and the audience score.
+private struct TrendingCard: View {
+    @Environment(AppStore.self) private var store
+    let rank: Int
+    let title: Title
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PosterView(url: title.posterURL(width: 342), width: 112, radius: 14)
+                .overlay(alignment: .topLeading) {
+                    Text("\(rank)")
+                        .font(.footnote.bold())
+                        .foregroundStyle(.white)
+                        .frame(minWidth: 26, minHeight: 26)
+                        .background(Velvet.ground, in: Circle())
+                        .padding(8)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if store.watchedIDs.contains(title.id) {
+                        Image(systemName: "checkmark")
+                            .font(.caption.bold())
+                            .foregroundStyle(BijouColor.night)
+                            .frame(width: 26, height: 26)
+                            .background(Velvet.pink, in: Circle())
+                            .padding(8)
+                            .accessibilityLabel("Seen")
+                    }
+                }
+            if title.voteCount > 0 {
+                Label(String(format: "%.1f", title.voteAverage), systemImage: "star.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Velvet.muted)
+            }
+        }
+        .frame(width: 112, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Number \(rank), \(title.name)")
+    }
+}
+
+/// The big card for tonight's pick.
+private struct HeroCard: View {
+    let rec: Recommendation
+
+    private var meta: String {
+        var parts = [rec.title.type.label]
+        if let year = rec.title.year { parts.append(year) }
+        if rec.title.voteCount > 0 { parts.append(String(format: "★ %.1f", rec.title.voteAverage)) }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        Velvet.surface
+            .frame(maxWidth: .infinity)
+            .frame(height: 230)
+            .overlay {
+                AsyncImage(url: rec.title.backdropURL() ?? rec.title.posterURL(width: 500)) {
+                    $0.resizable().scaledToFill()
+                } placeholder: { Color.clear }
+            }
+            .overlay {
+                LinearGradient(colors: [.clear, Velvet.ground.opacity(0.92)], startPoint: .center, endPoint: .bottom)
+            }
+            .overlay(alignment: .topLeading) {
+                Text("\(rec.matchPercent)% match")
+                    .font(.footnote.bold())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(Velvet.ground, in: Capsule())
+                    .padding(14)
+            }
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(rec.title.name)
+                        .font(Velvet.display(.title, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                    Text(meta).font(.footnote.weight(.medium)).foregroundStyle(.white)
+                    if let reason = rec.reasons.first {
+                        Text(reason).font(.footnote).foregroundStyle(BijouColor.blush)
+                    }
+                }
+                .padding(16)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+
+/// A pick in the list, with Seen and thumbs right on the row.
+private struct PickRow: View {
+    let rec: Recommendation
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            NavigationLink(value: rec.title) {
+                PosterView(url: rec.title.posterURL(width: 185), width: 84)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                NavigationLink(value: rec.title) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(rec.title.name).font(.headline).foregroundStyle(.white).lineLimit(2)
+                        Text("\(rec.matchPercent)% match · \(rec.title.type.label)")
+                            .font(.caption).foregroundStyle(Velvet.muted)
+                        if let reason = rec.reasons.first {
+                            Text(reason).font(.caption).foregroundStyle(BijouColor.blush).lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 6)
+
+                HStack(spacing: 8) {
+                    SeenPill(title: rec.title)
+                    ThumbButton(title: rec.title, rating: .down, circle: 44)
+                    ThumbButton(title: rec.title, rating: .up, circle: 44)
+                }
+            }
+            .frame(minHeight: 126)
+        }
+        .padding(12)
+        .background(Velvet.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .quickActions(for: rec.title)
     }
 }
 
@@ -73,8 +329,12 @@ struct SearchView: View {
         NavigationStack {
             List(results) { title in
                 NavigationLink(value: title) { TitleRow(title: title) }
+                    .listRowBackground(Color.clear)
+                    .quickActions(for: title)
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Velvet.ground.ignoresSafeArea())
             .overlay {
                 if query.isEmpty { ContentUnavailableView("Search movies and series", systemImage: "magnifyingglass") }
             }
