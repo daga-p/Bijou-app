@@ -1,13 +1,12 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Connected sources and your watch history.
+/// Connected sources and your watch history. Saved titles live in the Later tab; services and taste in Settings.
 struct HistoryView: View {
     @Environment(AppStore.self) private var store
     @State private var showImporter = false
     @State private var importStatus: String?
     @State private var importing = false
-    @State private var editingProfile = false
     @State private var showTraktConnect = false
     @State private var traktStatus: String?
     @State private var traktImporting = false
@@ -41,17 +40,6 @@ struct HistoryView: View {
                 .listRowBackground(Velvet.surface)
 
                 comingUpSection
-
-                if !store.watchlist.isEmpty {
-                    Section("Saved for later (\(store.watchlist.count))") {
-                        ForEach(store.watchlist) { title in
-                            NavigationLink(value: title) { TitleRow(title: title) }
-                                .swipeActions { Button("Remove", role: .destructive) { store.toggleWatchlist(title) } }
-                                .quickActions(for: title)
-                        }
-                    }
-                    .listRowBackground(Velvet.surface)
-                }
 
                 Section("Seen (\(store.watched.count))") {
                     if store.watched.isEmpty {
@@ -99,24 +87,7 @@ struct HistoryView: View {
             .navigationTitle("Library")
             .navigationDestination(for: Title.self) { TitleDetailView(title: $0) }
             .toolbar {
-                Button("Edit taste") { editingProfile = true }
-            }
-            .sheet(isPresented: $editingProfile, onDismiss: {
-                store.save()
-                Task { await store.refresh() }
-            }) {
-                NavigationStack {
-                    VStack {
-                        ServicesStep()
-                        Button("Redo the taste quiz") {
-                            store.profile.onboarded = false
-                            editingProfile = false
-                        }
-                        .padding()
-                    }
-                    .navigationTitle("Your services")
-                    .toolbar { Button("Done") { editingProfile = false } }
-                }
+                SettingsButton()
             }
             .sheet(isPresented: $showTraktConnect) {
                 TraktConnectView { Task { await importTrakt() } }

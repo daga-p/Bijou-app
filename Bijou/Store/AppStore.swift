@@ -21,6 +21,10 @@ final class AppStore {
     /// Series the user follows for new-episode alerts, and their next episodes.
     var following: [Title] = []
     var upcoming: [UpcomingEpisode] = []
+    /// When each Later title was saved, keyed by `AppStore.key(for:)`.
+    var laterDates: [String: Date] = [:]
+    /// Settings: show only titles that stream on the services the user pays for.
+    var onlyMyServices = false
     /// The last mood and time chosen in Prism.
     var prismChoice: PrismChoice?
     /// A Duet invite that arrived through a link or QR code and is waiting to be opened.
@@ -78,6 +82,43 @@ final class AppStore {
     /// Streaming services per title, loaded the first time a tag appears on screen.
     private(set) var providers: [TitleID: [WatchProvider]] = [:]
     @ObservationIgnored private var providerRequests: Set<TitleID> = []
+
+    /// True when a title streams on one of the user's services (as far as loaded).
+    func isOnMyServices(_ title: Title) -> Bool {
+        (providers[title.id] ?? []).contains { profile.serviceIDs.contains($0.id) }
+    }
+
+    /// The "only my services" switch is on and the user has chosen services.
+    var filtersToMyServices: Bool { onlyMyServices && !profile.serviceIDs.isEmpty }
+
+    /// Platforms differ by country, so a new region starts the lookups again.
+    func forgetProviders() {
+        providers = [:]
+        providerRequests = []
+    }
+
+    /// Loads the platforms of many titles at once, in small batches.
+    func loadProviders(for titles: [Title]) async {
+        guard let tmdb else { return }
+        let region = profile.region
+        let missing = titles.filter { providers[$0.id] == nil && !providerRequests.contains($0.id) }
+        for start in stride(from: 0, to: missing.count, by: 12) {
+            let batch = Array(missing[start..<min(start + 12, missing.count)])
+            batch.forEach { providerRequests.insert($0.id) }
+            let found = await withTaskGroup(of: (TitleID, [WatchProvider]).self) { group in
+                for title in batch {
+                    group.addTask { (title.id, (try? await tmdb.streamProviders(for: title.id, region: region)) ?? []) }
+                }
+                var out: [(TitleID, [WatchProvider])] = []
+                for await result in group { out.append(result) }
+                return out
+            }
+            for (id, list) in found {
+                providers[id] = list
+                providerRequests.remove(id)
+            }
+        }
+    }
 
     func loadProviders(for title: Title) async {
         guard let tmdb, providers[title.id] == nil, !providerRequests.contains(title.id) else { return }
@@ -174,12 +215,18 @@ final class AppStore {
     func toggleWatchlist(_ title: Title) {
         if let i = watchlist.firstIndex(where: { $0.id == title.id }) {
             watchlist.remove(at: i)
+            laterDates[Self.key(for: title.id)] = nil
         } else {
             watchlist.insert(title, at: 0)
+            laterDates[Self.key(for: title.id)] = .now
             recommendations.removeAll { $0.id == title.id }
         }
         save()
     }
+
+    nonisolated static func key(for id: TitleID) -> String { "\(id.type.rawValue)-\(id.id)" }
+
+    func savedDate(for title: Title) -> Date? { laterDates[Self.key(for: title.id)] }
 
     /// Records a title from an import. Re-importing the same source replaces its
     /// count instead of adding to it, so importing twice doesn't double plays.
@@ -369,6 +416,14 @@ final class AppStore {
         let exclude = seenOrHiddenIDs.union(profile.favoriteTitles.map(\.id)).union(watchlist.map(\.id))
         recommendations = engine.rank(candidates, profile: profile, excluding: exclude)
         if candidates.isEmpty { lastError = "Couldn't load suggestions. Check your connection and TMDB token." }
+        if filtersToMyServices {
+            // Settings: keep only what streams on the user's services. Checks the best 80 picks.
+            let top = Array(recommendations.prefix(80))
+            await loadProviders(for: top.map(\.title) + trending + acclaimed)
+            recommendations = top.filter { isOnMyServices($0.title) }
+            trending = trending.filter(isOnMyServices)
+            acclaimed = acclaimed.filter(isOnMyServices)
+        }
         await refreshUpcoming()
     }
 
@@ -383,6 +438,8 @@ final class AppStore {
         var following: [Title]?
         var upcoming: [UpcomingEpisode]?
         var prismChoice: PrismChoice?
+        var laterDates: [String: Date]?
+        var onlyMyServices: Bool?
     }
 
     private var fileURL: URL {
@@ -393,7 +450,8 @@ final class AppStore {
         do {
             let data = try JSONEncoder().encode(Saved(profile: profile, watched: watched, traktLastSync: traktLastSync,
                                                       watchlist: watchlist, hidden: hidden, following: following,
-                                                      upcoming: upcoming, prismChoice: prismChoice))
+                                                      upcoming: upcoming, prismChoice: prismChoice,
+                                                      laterDates: laterDates, onlyMyServices: onlyMyServices))
             try data.write(to: fileURL, options: .atomic)
         } catch {
             lastError = "Couldn't save: \(error.localizedDescription)"
@@ -411,5 +469,7 @@ final class AppStore {
         following = saved.following ?? []
         upcoming = saved.upcoming ?? []
         prismChoice = saved.prismChoice
+        laterDates = saved.laterDates ?? [:]
+        onlyMyServices = saved.onlyMyServices ?? false
     }
 }

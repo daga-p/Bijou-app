@@ -181,12 +181,16 @@ extension AppStore {
         }
         var found = await load(services: profile.serviceIDs)
         // Too few on the user's services: widen to everything rather than show nothing.
-        if !profile.serviceIDs.isEmpty, found.filter({ !seenOrHiddenIDs.contains($0.id) }).count < 9 {
+        if !profile.serviceIDs.isEmpty, !filtersToMyServices, found.filter({ !seenOrHiddenIDs.contains($0.id) }).count < 9 {
             found += await load(services: [])
         }
         // Later-list titles that fit the mood are the best candidates of all.
         let fitting = watchlist.filter { title in
             choice.time.types.contains(title.type) && !choice.mood.genreIDs(for: title.type).isDisjoint(with: title.genreIDs)
+        }
+        if filtersToMyServices {
+            await loadProviders(for: fitting)
+            return fitting.filter(isOnMyServices) + found
         }
         return fitting + found
     }
