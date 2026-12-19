@@ -1,20 +1,39 @@
 import SwiftUI
+import BackgroundTasks
 
 @main
 struct BijouApp: App {
     @State private var store = AppStore()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(store)
         }
+        .onChange(of: scenePhase) {
+            if scenePhase == .background { scheduleEpisodeCheck() }
+        }
+        // Wakes up about once a day to look for new episode dates and schedule their alerts.
+        .backgroundTask(.appRefresh(EpisodeAlerts.refreshTaskID)) {
+            await store.refreshUpcoming()
+        }
+    }
+
+    private func scheduleEpisodeCheck() {
+        guard !store.following.isEmpty else { return }
+        let request = BGAppRefreshTaskRequest(identifier: EpisodeAlerts.refreshTaskID)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 20 * 60 * 60)
+        try? BGTaskScheduler.shared.submit(request)
     }
 }
 
 struct RootView: View {
     @Environment(AppStore.self) private var store
     @State private var started = false
+    @State private var tab = AppTab.home
+
+    private enum AppTab: Hashable { case home, ask, duet, library }
 
     var body: some View {
         Group {
@@ -27,18 +46,31 @@ struct RootView: View {
                     WelcomeView { started = true }
                 }
             } else {
-                TabView {
+                TabView(selection: $tab) {
                     HomeView()
                         .tabItem { Label("For you", systemImage: "sparkles.tv") }
-                    SearchView()
-                        .tabItem { Label("Search", systemImage: "magnifyingglass") }
+                        .tag(AppTab.home)
+                    AskView()
+                        .tabItem { Label("Ask", systemImage: "sparkles") }
+                        .tag(AppTab.ask)
+                    DuetView()
+                        .tabItem { Label("Together", systemImage: "person.2.fill") }
+                        .tag(AppTab.duet)
                     HistoryView()
-                        .tabItem { Label("Seen", systemImage: "checkmark.circle") }
+                        .tabItem { Label("Library", systemImage: "books.vertical") }
+                        .tag(AppTab.library)
                 }
+                .overlay(alignment: .bottom) { UndoBar().padding(.bottom, 60) }
             }
         }
         .tint(Velvet.pink)
         .preferredColorScheme(.dark)
+        .onOpenURL { url in
+            // A Watch Together invite from a QR code or link: bijou://together?d=BIJOU-TOGETHER-...
+            guard url.scheme == DuetCodec.scheme, DuetCodec.decode(url.absoluteString) != nil else { return }
+            store.pendingDuetInvite = url.absoluteString
+            tab = .duet
+        }
     }
 }
 

@@ -8,6 +8,7 @@ struct TitleDetailView: View {
     @State private var error: String?
 
     @State private var pick: Recommendation?
+    @State private var showAlertPrimer = false
 
     var body: some View {
         ScrollView {
@@ -45,6 +46,17 @@ struct TitleDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
+            if title.type == .tv {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Task { await tapBell() }
+                    } label: {
+                        Image(systemName: store.isFollowing(title) ? "bell.fill" : "bell")
+                    }
+                    .sensoryFeedback(.selection, trigger: store.isFollowing(title))
+                    .accessibilityLabel(store.isFollowing(title) ? "Stop new episode alerts" : "Alert me about new episodes")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     store.toggleWatchlist(title)
@@ -53,10 +65,43 @@ struct TitleDetailView: View {
                 }
                 .accessibilityLabel(store.isInWatchlist(title) ? "Remove from Later" : "Save for later")
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    if store.hiddenIDs.contains(title.id) {
+                        Button { store.unhide(title) } label: { Label("Show in my picks again", systemImage: "eye") }
+                    } else {
+                        Button { store.hide(title) } label: { Label("Not for me (hide)", systemImage: "eye.slash") }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("More")
+            }
+        }
+        .alert("New episode alerts", isPresented: $showAlertPrimer) {
+            Button("Turn on alerts") {
+                Task {
+                    _ = await EpisodeAlerts.requestPermission()
+                    store.toggleFollow(title)
+                }
+            }
+            Button("Follow without alerts") { store.toggleFollow(title) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Bijou can tell you on the day a new season or episode of \(title.name) comes out. Nothing else, ever.")
         }
         .task {
             if pick == nil { pick = store.recommendations.first { $0.id == title.id } }
             await load()
+        }
+    }
+
+    /// The bell: explain first, then let iOS ask for permission, and only the first time.
+    private func tapBell() async {
+        if !store.isFollowing(title), await EpisodeAlerts.status() == .notDetermined {
+            showAlertPrimer = true
+        } else {
+            store.toggleFollow(title)
         }
     }
 

@@ -30,6 +30,20 @@ compiled: it was written without a Mac, so expect a few small fixes on the first
 | Social media virals | Proxy only | "Trending this week" from TMDB. Real social signals are a later step |
 | Where to watch | Yes | TMDB / JustWatch providers per region, highlights services you have |
 
+## Modules added after v1
+
+| Module | What it does | Where |
+|---|---|---|
+| Prism | Pick a mood and how long you have, get three "gems". Shuffle for three more | Card under tonight's picks (`Prism.swift`, `PrismView.swift`) |
+| Watch Together | Two people swipe the same 15 cards; Bijou shows what both want. Pass the phone, or invite with a QR code or pasted code. No server | Together tab (`Duet.swift`, `DuetView.swift`) |
+| Ask Bijou | Type what you fancy in plain words, or a title. Rules understand the request; iPhones with Apple Intelligence also use the on-device model | Ask tab (`AskBijou.swift`, `OnDeviceAsk.swift`, `AskView.swift`) |
+| Not for me | Hides a title everywhere for good without marking it seen, with Undo. Restore from Library | `AppStore.hide` |
+| Imports | One "Import a file" button for Netflix, Letterboxd, IMDb and TV Time CSV files; star ratings become thumbs | Library (`HistoryImport.swift`) |
+| New episode alerts | Bell on every series page, "Coming up" in Library, local notifications on the air date | `EpisodeAlerts.swift` |
+
+Run `xcodegen` again after pulling, so the new files, the `bijou://` link scheme and the
+background refresh setting reach the Xcode project.
+
 ## Data sources: what's realistic
 
 **Streaming history.** Netflix, Max, Prime Video, Disney+ and Apple TV+ have no public
@@ -67,11 +81,11 @@ above a free tier), Google Trends, or a small backend that tracks TMDB popularit
 - `Bijou/Store/AppStore.swift`: state, candidate gathering, Netflix import, on-device JSON storage
 - `Bijou/Views/Components/BijouBrand.swift`: logo mark, wordmark and brand colours (from the Play Cut logo)
 - `Bijou/Assets.xcassets`: app icon (Night, 1024 px) and accent colour
-- `Bijou/Views/`: onboarding, For you, Search, detail, My watching
+- `Bijou/Views/`: onboarding, For you, Prism, Ask, Watch Together, detail, Library
 - `BijouTests/`: parser and ranking tests
 
 ## Known limits / next steps
 
 - API keys ship inside the app. Fine for testing; before release, move calls behind a small backend.
 - No accounts or sync: data lives on the device.
-- Real social signals, notifications for new seasons, and a nicer visual design.
+- Real social signals, a home-screen widget, and live two-phone Watch Together (needs a server).

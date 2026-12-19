@@ -114,3 +114,185 @@ final class TraktDecodingTests: XCTestCase {
         XCTAssertEqual(AppStore.shortPlatformName("HBO Max"), "HBO Max")
     }
 }
+
+private func makeTitle(_ id: Int, _ type: MediaType = .movie, name: String? = nil, rating: Double = 7.5,
+                       genres: [Int] = [35], year: String = "2024") -> Title {
+    Title(type: type, tmdbID: id, name: name ?? "T\(id)", overview: "", posterPath: nil, backdropPath: nil,
+          year: year, genreIDs: genres, voteAverage: rating, voteCount: 1000, popularity: Double(id))
+}
+
+final class HistoryImportTests: XCTestCase {
+    func testLetterboxdRatingsBecomeThumbs() {
+        let csv = """
+        Date,Name,Year,Letterboxd URI,Rating
+        2024-05-01,Past Lives,2023,https://boxd.it/a,4.5
+        2024-05-02,Morbius,2022,https://boxd.it/b,1.5
+        2024-05-03,Dune,2021,https://boxd.it/c,3
+        """
+        let parsed = HistoryImport.parse(csv, fileName: "ratings.csv")
+        XCTAssertEqual(parsed?.format, .letterboxd)
+        XCTAssertEqual(parsed?.isWatchlist, false)
+        XCTAssertEqual(parsed?.entries.map(\.name), ["Past Lives", "Morbius", "Dune"])
+        XCTAssertEqual(parsed?.entries.map(\.rating), [.up, .down, nil])
+        XCTAssertEqual(parsed?.entries.first?.year, "2023")
+        XCTAssertNotNil(parsed?.entries.first?.date)
+    }
+
+    func testLetterboxdWatchlistGoesToLater() {
+        let csv = "Date,Name,Year,Letterboxd URI\n2024-05-01,Anora,2024,https://boxd.it/a\n"
+        XCTAssertEqual(HistoryImport.parse(csv, fileName: "watchlist.csv")?.isWatchlist, true)
+    }
+
+    func testIMDbKeepsIdsAndSkipsEpisodes() {
+        let csv = """
+        Const,Your Rating,Date Rated,Title,Original Title,URL,Title Type,IMDb Rating,Runtime (mins),Year,Genres
+        tt15239678,9,2024-03-10,Dune: Part Two,Dune: Part Two,https://www.imdb.com/title/tt15239678,Movie,8.5,166,2024,"Action, Adventure"
+        tt11280740,8,2024-03-11,Severance,Severance,https://www.imdb.com/title/tt11280740,TV Series,8.7,,2022,Drama
+        tt0000001,3,2024-03-12,Some Episode,Some Episode,https://www.imdb.com/title/tt0000001,TV Episode,7.0,,2022,Drama
+        """
+        let parsed = HistoryImport.parse(csv)
+        XCTAssertEqual(parsed?.format, .imdb)
+        XCTAssertEqual(parsed?.entries.map(\.imdbID), ["tt15239678", "tt11280740"])
+        XCTAssertEqual(parsed?.entries.map(\.type), [.movie, .tv])
+        XCTAssertEqual(parsed?.entries.map(\.rating), [.up, .up])
+    }
+
+    func testTVTimeCountsEpisodesPerShow() {
+        let csv = """
+        tv_show_name,episode_season_number,episode_number,created_at
+        Severance,1,1,2024-01-01 20:00:00
+        Severance,1,2,2024-01-02 20:00:00
+        The Bear,1,1,2024-02-01 20:00:00
+        """
+        let parsed = HistoryImport.parse(csv)
+        XCTAssertEqual(parsed?.format, .tvTime)
+        XCTAssertEqual(parsed?.entries.map(\.name), ["Severance", "The Bear"])
+        XCTAssertEqual(parsed?.entries.first?.count, 2)
+        XCTAssertEqual(parsed?.entries.first?.type, .tv)
+    }
+
+    func testNetflixIsStillRecognised() {
+        let parsed = HistoryImport.parse("Title,Date\n\"Glass Onion: A Knives Out Mystery\",11/02/24\n")
+        XCTAssertEqual(parsed?.format, .netflix)
+        XCTAssertEqual(parsed?.entries.first?.type, .movie)
+    }
+
+    func testBestMatchPrefersTypeThenYear() {
+        let hits = [makeTitle(1, .tv, year: "2021"), makeTitle(2, .movie, year: "1984"), makeTitle(3, .movie, year: "2021")]
+        let entry = HistoryImport.Entry(name: "Dune", year: "2021", type: .movie)
+        XCTAssertEqual(HistoryImport.bestMatch(for: entry, in: hits)?.tmdbID, 3)
+    }
+}
+
+final class DuetTests: XCTestCase {
+    func testInviteSurvivesBeingPastedInsideAMessage() {
+        let deck = [TitleID(type: .movie, id: 603), TitleID(type: .tv, id: 1399), TitleID(type: .movie, id: 27205)]
+        let invite = DuetInvite(deck: deck, likes: [deck[0], deck[2]])
+        let code = DuetCodec.encode(invite)
+        XCTAssertEqual(DuetCodec.decode("Pick something with me!\n\n\(code)\n"), invite)
+        XCTAssertEqual(DuetCodec.url(for: invite).flatMap { DuetCodec.decode($0.absoluteString) }, invite)
+        XCTAssertNil(DuetCodec.decode("hello"))
+    }
+
+    func testMatchesAndCloseCalls() {
+        let deck = [makeTitle(1, rating: 6), makeTitle(2, rating: 9), makeTitle(3, rating: 8)]
+        let first: Set<TitleID> = [deck[0].id, deck[1].id]
+        let second: Set<TitleID> = [deck[1].id, deck[2].id]
+        XCTAssertEqual(DuetMatcher.matches(deck: deck, first: first, second: second).map(\.tmdbID), [2])
+        XCTAssertEqual(DuetMatcher.closeCalls(deck: deck, first: first, second: second).map(\.tmdbID), [3, 1])
+    }
+}
+
+final class AskParserTests: XCTestCase {
+    func testGenresTypeAndLength() {
+        let query = AskParser.parse("A funny thriller movie under 2 hours")
+        XCTAssertEqual(query.type, .movie)
+        XCTAssertEqual(Set(query.genreKeys), ["comedy", "thriller"])
+        XCTAssertEqual(query.maxRuntime, 120)
+    }
+
+    func testEpisodesUnderThirtyMinutes() {
+        let query = AskParser.parse("A funny series, episodes under 30 minutes")
+        XCTAssertEqual(query.type, .tv)
+        XCTAssertEqual(query.maxRuntime, 30)
+    }
+
+    func testDecadeAndAcclaimed() {
+        let query = AskParser.parse("best thrillers from the 90s")
+        XCTAssertEqual(query.minYear, 1990)
+        XCTAssertEqual(query.maxYear, 1999)
+        XCTAssertTrue(query.acclaimed)
+        XCTAssertEqual(query.genreKeys, ["thriller"])
+    }
+
+    func testSimilarToAndPerson() {
+        XCTAssertEqual(AskParser.parse("Something like Severance but funnier").similarTo, "Severance")
+        XCTAssertEqual(AskParser.parse("Movies with Florence Pugh").person, "Florence Pugh")
+        XCTAssertNil(AskParser.parse("I'd like a comedy").similarTo)
+    }
+
+    func testServicesAndPlainTitle() {
+        XCTAssertEqual(AskParser.parse("a drama on Netflix").serviceIDs, [8])
+        XCTAssertTrue(AskParser.parse("something on my services").onlyMyServices)
+        XCTAssertTrue(AskParser.parse("Severance").isEmpty)
+    }
+
+    func testSummaryReadsNaturally() {
+        XCTAssertEqual(AskParser.parse("funny movie under 2 hours").summary, "Comedy movies under 2 hours")
+    }
+}
+
+final class PrismTests: XCTestCase {
+    func testPicksThreeAndShuffleGivesNewOnes() {
+        let candidates = (1...8).map { makeTitle($0, rating: 6 + Double($0) * 0.3) }
+        let choice = PrismChoice(mood: .light, time: .twoHours)
+        let first = PrismEngine.pick(from: candidates, choice: choice, profile: UserProfile(), personal: [],
+                                     later: [], excluding: [candidates[7].id])
+        XCTAssertEqual(first.map(\.title.tmdbID), [7, 6, 5])
+        let second = PrismEngine.pick(from: candidates, choice: choice, profile: UserProfile(), personal: [],
+                                      later: [], excluding: [candidates[7].id], shown: Set(first.map(\.id)))
+        XCTAssertEqual(second.map(\.title.tmdbID), [4, 3, 2])
+    }
+
+    func testLaterListWins() {
+        let candidates = [makeTitle(1, rating: 8.5), makeTitle(2, rating: 7)]
+        let gems = PrismEngine.pick(from: candidates, choice: PrismChoice(mood: .light, time: .twoHours),
+                                    profile: UserProfile(), personal: [], later: [candidates[1].id], excluding: [])
+        XCTAssertEqual(gems.first?.title.tmdbID, 2)
+        XCTAssertEqual(gems.first?.reason, "From your Later list")
+    }
+}
+
+final class NotForMeTests: XCTestCase {
+    @MainActor
+    func testHideRemovesEverywhereAndUndoRestores() {
+        let store = AppStore(tmdb: nil, omdb: nil, trakt: nil)
+        store.hidden = []
+        store.watched = []
+        let title = makeTitle(42)
+        store.trending = [makeTitle(1), title]
+        store.watchlist = [title]
+        store.hide(title)
+        XCTAssertTrue(store.hiddenIDs.contains(title.id))
+        XCTAssertFalse(store.watchedIDs.contains(title.id))
+        XCTAssertEqual(store.trending.map(\.tmdbID), [1])
+        XCTAssertTrue(store.watchlist.isEmpty)
+        store.unhide(title)
+        XCTAssertFalse(store.hiddenIDs.contains(title.id))
+        XCTAssertEqual(store.trending.map(\.tmdbID), [1, 42])
+        XCTAssertEqual(store.watchlist.map(\.tmdbID), [42])
+        store.watchlist = []
+        store.save()
+    }
+}
+
+final class EpisodeAlertTests: XCTestCase {
+    func testSeasonStartAndEpisodeWording() {
+        let show = makeTitle(95396, .tv, name: "Severance")
+        let premiere = UpcomingEpisode(show: show, season: 3, episode: 1, name: nil, airDate: .now)
+        XCTAssertEqual(EpisodeAlerts.text(for: premiere).body, "Season 3 of Severance starts today")
+        let later = UpcomingEpisode(show: show, season: 3, episode: 4, name: "The Board", airDate: .now)
+        XCTAssertEqual(EpisodeAlerts.text(for: later).title, "Severance")
+        XCTAssertEqual(EpisodeAlerts.text(for: later).body, "Season 3, episode 4 is out today: The Board")
+    }
+}

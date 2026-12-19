@@ -281,7 +281,7 @@ struct ServicesStep: View {
                         }
                     }
                 }
-                Text("You can connect Trakt or import your Netflix history later from the Seen tab.")
+                Text("You can connect Trakt or import your history from other apps later, in the Library tab.")
                     .font(.footnote).foregroundStyle(Velvet.muted)
             }
             .padding(.horizontal, 24)

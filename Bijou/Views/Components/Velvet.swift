@@ -130,7 +130,8 @@ struct QuickActionsMenu: ViewModifier {
     func body(content: Content) -> some View {
         content.contextMenu {
             Button { store.rate(title, .up) } label: { Label("Loved it", systemImage: "hand.thumbsup") }
-            Button { store.rate(title, .down) } label: { Label("Not for me", systemImage: "hand.thumbsdown") }
+            Button { store.rate(title, .down) } label: { Label("Seen it, didn't like it", systemImage: "hand.thumbsdown") }
+            Button { store.hide(title) } label: { Label("Not for me (hide)", systemImage: "eye.slash") }
             Button { store.toggleSeen(title) } label: {
                 Label(store.watchedIDs.contains(title.id) ? "Mark as not seen" : "Seen", systemImage: "checkmark")
             }
@@ -218,5 +219,142 @@ struct SectionTitle: View {
     var body: some View {
         Text(text).font(Velvet.display(.title2)).foregroundStyle(.white)
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A quieter button for the second choice on a screen.
+struct SecondaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(Velvet.surface2, in: Capsule())
+            .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
+/// A pick with its reason, platform and quick actions. Used by Prism and Ask Bijou.
+struct GemCard: View {
+    @Environment(AppStore.self) private var store
+    let title: Title
+    let matchPercent: Int
+    let reason: String
+    var badge: String? = nil
+
+    private var meta: String {
+        var parts = ["\(matchPercent)% match", title.type.label]
+        if let year = title.year { parts.append(year) }
+        if title.voteCount > 0 { parts.append(String(format: "★ %.1f", title.voteAverage)) }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            NavigationLink(value: title) {
+                PosterView(url: title.posterURL(width: 185), width: 92)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 5) {
+                NavigationLink(value: title) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        if let badge {
+                            Text(badge.uppercased())
+                                .font(.caption2.weight(.heavy))
+                                .kerning(0.6)
+                                .foregroundStyle(BijouColor.night)
+                                .padding(.horizontal, 8)
+                                .frame(height: 20)
+                                .background(Velvet.pink, in: Capsule())
+                        }
+                        Text(title.name).font(.headline).foregroundStyle(.white).lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        Text(meta).font(.caption).foregroundStyle(Velvet.muted)
+                        Text(reason).font(.caption).foregroundStyle(BijouColor.blush).lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        PlatformTag(title: title)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 6)
+
+                HStack(spacing: 8) {
+                    let saved = store.isInWatchlist(title)
+                    Button {
+                        withAnimation(.snappy) { store.toggleWatchlist(title) }
+                    } label: {
+                        Label("Later", systemImage: saved ? "bookmark.fill" : "bookmark")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(saved ? BijouColor.night : Color.white)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 44)
+                            .background(saved ? Color.white : Velvet.surface2, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .sensoryFeedback(.selection, trigger: saved)
+                    .accessibilityAddTraits(saved ? .isSelected : [])
+
+                    Button {
+                        withAnimation(.snappy) { store.hide(title) }
+                    } label: {
+                        Image(systemName: "eye.slash")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(Velvet.surface2, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Not for me")
+                }
+            }
+            .frame(minHeight: 138)
+        }
+        .padding(12)
+        .background(Velvet.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .quickActions(for: title)
+    }
+}
+
+/// Confirms "Not for me" and lets the user take it back for a few seconds.
+struct UndoBar: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        ZStack {
+            if let undo = store.lastHidden {
+                HStack(spacing: 12) {
+                    Image(systemName: "eye.slash").foregroundStyle(Velvet.muted).accessibilityHidden(true)
+                    Text("Hidden: \(undo.title.name)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Button("Undo") {
+                        withAnimation(.snappy) { store.unhide(undo.title) }
+                    }
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Velvet.pink)
+                    .frame(minWidth: 44, minHeight: 44)
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, 8)
+                .frame(minHeight: 52)
+                .background(Velvet.surface2, in: Capsule())
+                .overlay(Capsule().strokeBorder(Velvet.line))
+                .padding(.horizontal, 16)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .task(id: undo.title.id) {
+                    try? await Task.sleep(for: .seconds(6))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.snappy) { store.lastHidden = nil }
+                }
+            }
+        }
+        .animation(.snappy, value: store.lastHidden?.title.id)
     }
 }

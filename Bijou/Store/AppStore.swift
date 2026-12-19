@@ -14,6 +14,17 @@ final class AppStore {
     var acclaimed: [Title] = []
     /// Titles saved with "Later".
     var watchlist: [Title] = []
+    /// Titles hidden with "Not for me". They never come back in any list.
+    var hidden: [Title] = []
+    /// What the last "Not for me" removed, so the Undo bar can put it back.
+    var lastHidden: HiddenUndo?
+    /// Series the user follows for new-episode alerts, and their next episodes.
+    var following: [Title] = []
+    var upcoming: [UpcomingEpisode] = []
+    /// The last mood and time chosen in Prism.
+    var prismChoice: PrismChoice?
+    /// A Duet invite that arrived through a link or QR code and is waiting to be opened.
+    var pendingDuetInvite: String?
     var isLoading = false
     var lastError: String?
 
@@ -24,7 +35,7 @@ final class AppStore {
     let tmdb: TMDBClient?
     let omdb: OMDbClient?
     let trakt: TraktClient?
-    private let engine = RecommendationEngine()
+    let engine = RecommendationEngine()
     private static let traktAccount = "trakt-token"
 
     init(tmdb: TMDBClient? = .fromBundle(), omdb: OMDbClient? = .fromBundle(), trakt: TraktClient? = .fromBundle()) {
@@ -38,6 +49,9 @@ final class AppStore {
     var isTraktConnected: Bool { traktToken != nil }
 
     var watchedIDs: Set<TitleID> { Set(watched.map(\.id)) }
+    var hiddenIDs: Set<TitleID> { Set(hidden.map(\.id)) }
+    /// Everything a new suggestion must not repeat: seen and hidden titles.
+    var seenOrHiddenIDs: Set<TitleID> { watchedIDs.union(hiddenIDs) }
 
     // MARK: Profile & history
 
@@ -95,6 +109,46 @@ final class AppStore {
             .replacingOccurrences(of: " Plus", with: "+")
     }
 
+    // MARK: Not for me
+
+    struct HiddenUndo {
+        let title: Title
+        var recommendation: (Recommendation, Int)?
+        var trendingIndex: Int?
+        var acclaimedIndex: Int?
+        var watchlistIndex: Int?
+    }
+
+    /// Hides a title everywhere for good, without marking it as seen.
+    func hide(_ title: Title) {
+        guard !hiddenIDs.contains(title.id) else { return }
+        var undo = HiddenUndo(title: title)
+        if let i = recommendations.firstIndex(where: { $0.id == title.id }) {
+            undo.recommendation = (recommendations.remove(at: i), i)
+        }
+        if let i = trending.firstIndex(where: { $0.id == title.id }) { trending.remove(at: i); undo.trendingIndex = i }
+        if let i = acclaimed.firstIndex(where: { $0.id == title.id }) { acclaimed.remove(at: i); undo.acclaimedIndex = i }
+        if let i = watchlist.firstIndex(where: { $0.id == title.id }) { watchlist.remove(at: i); undo.watchlistIndex = i }
+        hidden.insert(title, at: 0)
+        lastHidden = undo
+        save()
+    }
+
+    /// Brings a hidden title back. Used by the Undo bar and the Hidden list in Library.
+    func unhide(_ title: Title) {
+        hidden.removeAll { $0.id == title.id }
+        if let undo = lastHidden, undo.title.id == title.id {
+            if let pair = undo.recommendation {
+                recommendations.insert(pair.0, at: min(pair.1, recommendations.count))
+            }
+            if let i = undo.trendingIndex { trending.insert(title, at: min(i, trending.count)) }
+            if let i = undo.acclaimedIndex { acclaimed.insert(title, at: min(i, acclaimed.count)) }
+            if let i = undo.watchlistIndex { watchlist.insert(title, at: min(i, watchlist.count)) }
+            lastHidden = nil
+        }
+        save()
+    }
+
     // MARK: Quick actions (seen, thumbs, later)
 
     func rating(for id: TitleID) -> Rating? { watched.first { $0.id == id }?.rating }
@@ -129,12 +183,14 @@ final class AppStore {
 
     /// Records a title from an import. Re-importing the same source replaces its
     /// count instead of adding to it, so importing twice doesn't double plays.
-    func recordImported(_ title: Title, source: WatchSource, count: Int, date: Date?) {
+    func recordImported(_ title: Title, source: WatchSource, count: Int, date: Date?, rating: Rating? = nil) {
         if let i = watched.firstIndex(where: { $0.id == title.id }) {
             watched[i].count = watched[i].source == source ? count : max(watched[i].count, count)
             if let date, watched[i].lastWatched.map({ date > $0 }) ?? true { watched[i].lastWatched = date }
+            // A thumb the user gave in Bijou wins over an imported star rating.
+            if watched[i].rating == nil { watched[i].rating = rating }
         } else {
-            watched.append(WatchedItem(title: title, source: source, lastWatched: date, count: count))
+            watched.append(WatchedItem(title: title, source: source, lastWatched: date, count: count, rating: rating))
         }
         recommendations.removeAll { $0.id == title.id }
     }
@@ -307,11 +363,13 @@ final class AppStore {
             return all
         }
 
-        trending = candidates.filter { $0.signal == .trending }.map(\.title)
-        acclaimed = ((try? await freshReleases) ?? []).filter { !watchedIDs.contains($0.id) }
-        let exclude = watchedIDs.union(profile.favoriteTitles.map(\.id)).union(watchlist.map(\.id))
+        let hiddenIDs = self.hiddenIDs
+        trending = candidates.filter { $0.signal == .trending && !hiddenIDs.contains($0.title.id) }.map(\.title)
+        acclaimed = ((try? await freshReleases) ?? []).filter { !seenOrHiddenIDs.contains($0.id) }
+        let exclude = seenOrHiddenIDs.union(profile.favoriteTitles.map(\.id)).union(watchlist.map(\.id))
         recommendations = engine.rank(candidates, profile: profile, excluding: exclude)
         if candidates.isEmpty { lastError = "Couldn't load suggestions. Check your connection and TMDB token." }
+        await refreshUpcoming()
     }
 
     // MARK: Persistence
@@ -321,6 +379,10 @@ final class AppStore {
         var watched: [WatchedItem]
         var traktLastSync: Date?
         var watchlist: [Title]?
+        var hidden: [Title]?
+        var following: [Title]?
+        var upcoming: [UpcomingEpisode]?
+        var prismChoice: PrismChoice?
     }
 
     private var fileURL: URL {
@@ -329,7 +391,9 @@ final class AppStore {
 
     func save() {
         do {
-            let data = try JSONEncoder().encode(Saved(profile: profile, watched: watched, traktLastSync: traktLastSync, watchlist: watchlist))
+            let data = try JSONEncoder().encode(Saved(profile: profile, watched: watched, traktLastSync: traktLastSync,
+                                                      watchlist: watchlist, hidden: hidden, following: following,
+                                                      upcoming: upcoming, prismChoice: prismChoice))
             try data.write(to: fileURL, options: .atomic)
         } catch {
             lastError = "Couldn't save: \(error.localizedDescription)"
@@ -343,5 +407,9 @@ final class AppStore {
         watched = saved.watched
         traktLastSync = saved.traktLastSync
         watchlist = saved.watchlist ?? []
+        hidden = saved.hidden ?? []
+        following = saved.following ?? []
+        upcoming = saved.upcoming ?? []
+        prismChoice = saved.prismChoice
     }
 }
