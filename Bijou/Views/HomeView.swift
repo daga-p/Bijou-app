@@ -1,12 +1,13 @@
 import SwiftUI
+import UIKit
 
-/// Home: what's trending at the top, then tonight's pick and more picks,
-/// each with one-tap Seen and thumbs.
+/// Home: tonight's picks first, then what's trending and a short list of more picks.
 struct HomeView: View {
     @Environment(AppStore.self) private var store
     @State private var filter: MediaType? = nil
     @State private var trendingTab = TrendingTab.acclaimed
     @State private var showPrism = false
+    @State private var showAllMore = false
 
     enum TrendingTab: String, CaseIterable, Identifiable {
         case acclaimed = "New and acclaimed"
@@ -35,10 +36,10 @@ struct HomeView: View {
                             .foregroundStyle(.orange)
                             .padding(.horizontal, 24)
                     }
-                    if !store.acclaimed.isEmpty || !store.trending.isEmpty { trendingSection }
                     pickSection
                     PrismCard { showPrism = true }
                         .padding(.horizontal, 24)
+                    if !store.acclaimed.isEmpty || !store.trending.isEmpty { trendingSection }
                     if picks.count > 5 { moreSection }
                     Text("Data from TMDB.")
                         .font(.caption)
@@ -91,10 +92,10 @@ struct HomeView: View {
             withAnimation(.snappy) { filter = type }
         } label: {
             Text(label)
-                .font(.subheadline.weight(on ? .bold : .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(on ? BijouColor.night : Color.white)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(on ? Velvet.pink : Color.clear, in: Capsule())
+                .background(on ? Color.white : Color.clear, in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -118,7 +119,7 @@ struct HomeView: View {
                             trendingTab = tab
                         } label: {
                             Text(tab.rawValue)
-                                .font(.subheadline.weight(trendingTab == tab ? .bold : .semibold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(trendingTab == tab ? BijouColor.night : Color.white)
                                 .padding(.horizontal, 16)
                                 .frame(minHeight: 44)
@@ -193,34 +194,43 @@ struct HomeView: View {
         }
     }
 
+    /// Two actions per pick. Thumbs appear in the bar at the bottom after Seen,
+    /// and everything else is on a long press of the card.
     private func pickActions(_ title: Title) -> some View {
-        HStack(alignment: .top) {
-            RoundAction(icon: "bookmark", label: "Later") {
-                withAnimation(.snappy) { store.toggleWatchlist(title) }
-            }
-            .frame(maxWidth: .infinity)
-            RoundAction(icon: "eye.slash", label: "Not for me") {
-                withAnimation(.snappy) { store.hide(title) }
-            }
-            .frame(maxWidth: .infinity)
-            RoundAction(icon: "checkmark", label: "Seen") {
-                withAnimation(.snappy) { store.markWatched(title) }
-            }
-            .frame(maxWidth: .infinity)
-            RoundAction(icon: "hand.thumbsup", label: "Loved it", active: true) {
-                withAnimation(.snappy) { store.rate(title, .up) }
-            }
-            .frame(maxWidth: .infinity)
+        HStack(spacing: 10) {
+            pickButton("Later", icon: "bookmark") { store.toggleWatchlist(title) }
+            pickButton("Seen", icon: "checkmark") { store.markWatched(title) }
         }
+    }
+
+    private func pickButton(_ label: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.snappy) { action() }
+        } label: {
+            Label(label, systemImage: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(Velvet.surface2, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private var moreSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle(text: "More for you")
             LazyVStack(spacing: 12) {
-                ForEach(Array(picks.dropFirst(5).prefix(40))) { rec in
+                ForEach(Array(picks.dropFirst(5).prefix(showAllMore ? 40 : 6))) { rec in
                     PickRow(rec: rec)
                 }
+            }
+            if !showAllMore && picks.count > 11 {
+                Button("Show more") {
+                    withAnimation(.snappy) { showAllMore = true }
+                }
+                .buttonStyle(SecondaryButtonStyle())
             }
         }
         .padding(.horizontal, 24)
@@ -292,7 +302,7 @@ private struct HeroCard: View {
                 LinearGradient(colors: [.clear, Velvet.ground.opacity(0.92)], startPoint: .center, endPoint: .bottom)
             }
             .overlay(alignment: .topLeading) {
-                Text("\(rec.matchPercent)% match")
+                Text(MatchLabel.text(rec.matchPercent))
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
@@ -321,7 +331,7 @@ private struct HeroCard: View {
     }
 }
 
-/// A pick in the list, with Seen and thumbs right on the row.
+/// A pick in the list, with Seen and Later right on the row.
 private struct PickRow: View {
     let rec: Recommendation
 
@@ -337,7 +347,7 @@ private struct PickRow: View {
                 NavigationLink(value: rec.title) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(rec.title.name).font(.headline).foregroundStyle(.white).lineLimit(2)
-                        Text("\(rec.matchPercent)% match · \(rec.title.type.label)")
+                        Text("\(MatchLabel.text(rec.matchPercent)) · \(rec.title.type.label)")
                             .font(.caption).foregroundStyle(Velvet.muted)
                         if let reason = rec.reasons.first {
                             Text(reason).font(.caption).foregroundStyle(BijouColor.blush).lineLimit(1)
@@ -353,8 +363,7 @@ private struct PickRow: View {
 
                 HStack(spacing: 8) {
                     SeenPill(title: rec.title)
-                    ThumbButton(title: rec.title, rating: .down, circle: 44)
-                    ThumbButton(title: rec.title, rating: .up, circle: 44)
+                    LaterPill(title: rec.title)
                 }
             }
             .frame(minHeight: 126)

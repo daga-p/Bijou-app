@@ -70,7 +70,7 @@ struct HistoryView: View {
 
                 if !store.hidden.isEmpty {
                     Section {
-                        DisclosureGroup("Hidden with Not for me (\(store.hidden.count))") {
+                        DisclosureGroup("Hidden titles (\(store.hidden.count))") {
                             ForEach(store.hidden) { title in
                                 HStack {
                                     TitleRow(title: title)

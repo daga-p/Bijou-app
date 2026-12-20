@@ -272,7 +272,7 @@ private struct LaterRow: View {
                     Button {
                         withAnimation(.snappy) { store.hide(title) }
                     } label: {
-                        Label("Not for me (hide)", systemImage: "eye.slash")
+                        Label("Not interested (hide)", systemImage: "eye.slash")
                     }
                 } label: {
                     Image(systemName: "ellipsis")

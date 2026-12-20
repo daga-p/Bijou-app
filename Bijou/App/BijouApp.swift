@@ -67,7 +67,13 @@ struct RootView: View {
                         .tabItem { Label("Library", systemImage: "books.vertical") }
                         .tag(AppTab.library)
                 }
-                .overlay(alignment: .bottom) { UndoBar().padding(.bottom, 60) }
+                .overlay(alignment: .bottom) {
+                    ZStack {
+                        UndoBar()
+                        SeenUndoBar()
+                    }
+                    .padding(.bottom, 60)
+                }
             }
         }
         .tint(Velvet.pink)

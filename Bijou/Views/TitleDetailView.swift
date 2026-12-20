@@ -71,7 +71,7 @@ struct TitleDetailView: View {
                     if store.hiddenIDs.contains(title.id) {
                         Button { store.unhide(title) } label: { Label("Show in my picks again", systemImage: "eye") }
                     } else {
-                        Button { store.hide(title) } label: { Label("Not for me (hide)", systemImage: "eye.slash") }
+                        Button { store.hide(title) } label: { Label("Not interested (hide)", systemImage: "eye.slash") }
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -153,7 +153,7 @@ struct TitleDetailView: View {
         if items.count < 2, title.voteCount > 0 {
             items.append(Score(label: "TMDB", value: String(format: "%.1f", title.voteAverage)))
         }
-        if let pick { items.append(Score(label: "Your match", value: "\(pick.matchPercent)%")) }
+        if let pick { items.append(Score(label: "Your match", value: MatchLabel.short(pick.matchPercent))) }
         return items
     }
 

@@ -18,6 +18,8 @@ final class AppStore {
     var hidden: [Title] = []
     /// What the last "Not for me" removed, so the Undo bar can put it back.
     var lastHidden: HiddenUndo?
+    /// What the last "Seen" or thumb removed, so the Undo bar can put it back.
+    var lastSeen: SeenUndo?
     /// Series the user follows for new-episode alerts, and their next episodes.
     var following: [Title] = []
     var upcoming: [UpcomingEpisode] = []
@@ -61,6 +63,7 @@ final class AppStore {
 
     func completeOnboarding() {
         profile.onboarded = true
+        lastSeen = nil
         save()
         Task { await refresh() }
     }
@@ -70,10 +73,42 @@ final class AppStore {
             watched[i].count += count
             if let date, watched[i].lastWatched.map({ date > $0 }) ?? true { watched[i].lastWatched = date }
         } else {
+            if source == .manual { rememberForUndo(title) }
             watched.append(WatchedItem(title: title, source: source, lastWatched: date, count: count))
         }
         recommendations.removeAll { $0.id == title.id }
         watchlist.removeAll { $0.id == title.id }
+        save()
+    }
+
+    // MARK: Undo for Seen and thumbs
+
+    struct SeenUndo {
+        let title: Title
+        var recommendation: (Recommendation, Int)?
+        var watchlistIndex: Int?
+    }
+
+    /// Notes where a title sat just before it is marked as seen.
+    private func rememberForUndo(_ title: Title) {
+        var undo = SeenUndo(title: title)
+        if let i = recommendations.firstIndex(where: { $0.id == title.id }) { undo.recommendation = (recommendations[i], i) }
+        if let i = watchlist.firstIndex(where: { $0.id == title.id }) { undo.watchlistIndex = i }
+        lastHidden = nil
+        lastSeen = undo
+    }
+
+    /// Takes back the last "Seen" or thumb and puts the title where it was.
+    func undoSeen() {
+        guard let undo = lastSeen else { return }
+        lastSeen = nil
+        watched.removeAll { $0.id == undo.title.id }
+        if let pair = undo.recommendation, !recommendations.contains(where: { $0.id == undo.title.id }) {
+            recommendations.insert(pair.0, at: min(pair.1, recommendations.count))
+        }
+        if let i = undo.watchlistIndex, !watchlist.contains(where: { $0.id == undo.title.id }) {
+            watchlist.insert(undo.title, at: min(i, watchlist.count))
+        }
         save()
     }
 
@@ -150,7 +185,7 @@ final class AppStore {
             .replacingOccurrences(of: " Plus", with: "+")
     }
 
-    // MARK: Not for me
+    // MARK: Not interested (hide)
 
     struct HiddenUndo {
         let title: Title
@@ -171,6 +206,7 @@ final class AppStore {
         if let i = acclaimed.firstIndex(where: { $0.id == title.id }) { acclaimed.remove(at: i); undo.acclaimedIndex = i }
         if let i = watchlist.firstIndex(where: { $0.id == title.id }) { watchlist.remove(at: i); undo.watchlistIndex = i }
         hidden.insert(title, at: 0)
+        lastSeen = nil
         lastHidden = undo
         save()
     }
@@ -199,6 +235,7 @@ final class AppStore {
         if let i = watched.firstIndex(where: { $0.id == title.id }) {
             watched[i].rating = watched[i].rating == rating ? nil : rating
         } else {
+            rememberForUndo(title)
             watched.append(WatchedItem(title: title, source: .manual, lastWatched: .now, count: 1, rating: rating))
         }
         recommendations.removeAll { $0.id == title.id }
@@ -244,6 +281,7 @@ final class AppStore {
 
     func removeWatched(_ id: TitleID) {
         watched.removeAll { $0.id == id }
+        if lastSeen?.title.id == id { lastSeen = nil }
         save()
     }
 

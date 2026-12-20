@@ -25,6 +25,17 @@ enum Velvet {
     }
 }
 
+/// How well a pick fits, in words. A percentage would promise more precision than Bijou has.
+enum MatchLabel {
+    static func text(_ percent: Int) -> String {
+        percent >= 88 ? "Great match" : percent >= 76 ? "Good match" : "Worth a look"
+    }
+
+    static func short(_ percent: Int) -> String {
+        percent >= 88 ? "Great" : percent >= 76 ? "Good" : "Fair"
+    }
+}
+
 /// The Manrope files bundled in Resources/Fonts (listed under UIAppFonts in project.yml).
 enum HeadingFont {
     static let semiBold = "Manrope-SemiBold"
@@ -63,7 +74,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
-/// Round icon button with a small label, used for Later / Not for me / Seen / Loved it.
+/// Round icon button with a small label.
 struct RoundAction: View {
     let icon: String
     let label: String
@@ -150,6 +161,29 @@ struct SeenPill: View {
     }
 }
 
+/// "Later" toggle as a pill.
+struct LaterPill: View {
+    @Environment(AppStore.self) private var store
+    let title: Title
+
+    var body: some View {
+        let saved = store.isInWatchlist(title)
+        Button {
+            withAnimation(.snappy) { store.toggleWatchlist(title) }
+        } label: {
+            Label("Later", systemImage: saved ? "bookmark.fill" : "bookmark")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(saved ? BijouColor.night : Color.white)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .background(saved ? Color.white : Velvet.surface2, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: saved)
+        .accessibilityAddTraits(saved ? .isSelected : [])
+    }
+}
+
 /// Long-press menu with the same quick actions, for any poster or row.
 struct QuickActionsMenu: ViewModifier {
     @Environment(AppStore.self) private var store
@@ -159,7 +193,7 @@ struct QuickActionsMenu: ViewModifier {
         content.contextMenu {
             Button { store.rate(title, .up) } label: { Label("Loved it", systemImage: "hand.thumbsup") }
             Button { store.rate(title, .down) } label: { Label("Seen it, didn't like it", systemImage: "hand.thumbsdown") }
-            Button { store.hide(title) } label: { Label("Not for me (hide)", systemImage: "eye.slash") }
+            Button { store.hide(title) } label: { Label("Not interested (hide)", systemImage: "eye.slash") }
             Button { store.toggleSeen(title) } label: {
                 Label(store.watchedIDs.contains(title.id) ? "Mark as not seen" : "Seen", systemImage: "checkmark")
             }
@@ -271,7 +305,7 @@ struct GemCard: View {
     var badge: String? = nil
 
     private var meta: String {
-        var parts = ["\(matchPercent)% match", title.type.label]
+        var parts = [MatchLabel.text(matchPercent), title.type.label]
         if let year = title.year { parts.append(year) }
         if title.voteCount > 0 { parts.append(String(format: "★ %.1f", title.voteAverage)) }
         return parts.joined(separator: " · ")
@@ -312,20 +346,7 @@ struct GemCard: View {
                 Spacer(minLength: 6)
 
                 HStack(spacing: 8) {
-                    let saved = store.isInWatchlist(title)
-                    Button {
-                        withAnimation(.snappy) { store.toggleWatchlist(title) }
-                    } label: {
-                        Label("Later", systemImage: saved ? "bookmark.fill" : "bookmark")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(saved ? BijouColor.night : Color.white)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 44)
-                            .background(saved ? Color.white : Velvet.surface2, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .sensoryFeedback(.selection, trigger: saved)
-                    .accessibilityAddTraits(saved ? .isSelected : [])
+                    LaterPill(title: title)
 
                     Button {
                         withAnimation(.snappy) { store.hide(title) }
@@ -337,7 +358,7 @@ struct GemCard: View {
                             .background(Velvet.surface2, in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Not for me")
+                    .accessibilityLabel("Not interested")
                 }
             }
             .frame(minHeight: 138)
@@ -348,7 +369,48 @@ struct GemCard: View {
     }
 }
 
-/// Confirms "Not for me" and lets the user take it back for a few seconds.
+/// Confirms "Seen" or a thumb, offers the thumbs, and lets the user take it back.
+struct SeenUndoBar: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        ZStack {
+            if let undo = store.lastSeen {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark").foregroundStyle(Velvet.muted).accessibilityHidden(true)
+                    Text("Seen: \(undo.title.name)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    ThumbButton(title: undo.title, rating: .down, circle: 40)
+                    ThumbButton(title: undo.title, rating: .up, circle: 40)
+                    Button("Undo") {
+                        withAnimation(.snappy) { store.undoSeen() }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Velvet.pink)
+                    .frame(minWidth: 44, minHeight: 44)
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, 8)
+                .frame(minHeight: 52)
+                .background(Velvet.surface2, in: Capsule())
+                .overlay(Capsule().strokeBorder(Velvet.line))
+                .padding(.horizontal, 16)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .task(id: undo.title.id) {
+                    try? await Task.sleep(for: .seconds(7))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.snappy) { store.lastSeen = nil }
+                }
+            }
+        }
+        .animation(.snappy, value: store.lastSeen?.title.id)
+    }
+}
+
+/// Confirms "Not interested" and lets the user take it back for a few seconds.
 struct UndoBar: View {
     @Environment(AppStore.self) private var store
 
