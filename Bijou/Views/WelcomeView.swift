@@ -24,7 +24,7 @@ struct WelcomeView: View {
                 BijouLogo(size: 30)
                     .foregroundStyle(.white)
                     .padding(.bottom, 6)
-                Text("Your next favourite, found.")
+                Text("Your next watch, found")
                     .font(Velvet.display(.largeTitle))
                     .foregroundStyle(.white)
                 Text("Tell Bijou what you love and get picks worth your evening, across every service you pay for.")
