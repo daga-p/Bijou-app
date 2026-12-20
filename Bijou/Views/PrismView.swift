@@ -1,40 +1,40 @@
 import SwiftUI
 
-/// The Prism entry on the home screen, right under tonight's picks.
+/// The slim Prism entry on the home screen.
 struct PrismCard: View {
     @Environment(AppStore.self) private var store
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("PRISM")
-                        .font(.caption.weight(.heavy))
-                        .kerning(1.6)
-                        .foregroundStyle(.white.opacity(0.85))
-                    Text("Not feeling these?")
-                        .font(Velvet.display(.title2, weight: .semibold))
-                        .foregroundStyle(.white)
-                    Text(store.prismChoice.map { "Last time: \($0.summary)" } ?? "Tell Bijou your mood. Get three gems.")
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.9))
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
+            HStack(spacing: 12) {
                 Image(systemName: "sparkles")
-                    .font(.title2.weight(.semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(BijouColor.night)
-                    .frame(width: 56, height: 56)
+                    .frame(width: 40, height: 40)
                     .background(Color.white, in: Circle())
                     .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Not feeling these?")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                    Text(store.prismChoice.map { "Prism, last time: \($0.summary)" } ?? "Prism picks three for your mood")
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.9))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .accessibilityHidden(true)
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
             .background(
-                LinearGradient(colors: [BijouColor.violet, BijouColor.magenta, BijouColor.pink],
-                               startPoint: .topLeading, endPoint: .bottomTrailing),
-                in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+                LinearGradient(colors: [BijouColor.violet, BijouColor.magenta],
+                               startPoint: .leading, endPoint: .trailing),
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
             )
         }
         .buttonStyle(.plain)
@@ -173,7 +173,7 @@ struct PrismView: View {
     private var loading: some View {
         VStack(spacing: 16) {
             ProgressView()
-            Text("Cutting your gems…").font(.callout).foregroundStyle(Velvet.muted)
+            Text("Cutting your gems…").font(.subheadline).foregroundStyle(Velvet.muted)
         }
         .frame(maxWidth: .infinity, minHeight: 320)
     }
@@ -193,7 +193,7 @@ struct PrismView: View {
 
             if gems.isEmpty {
                 Text("Nothing new fits that mood and time right now. Try another mood, or give yourself a little longer.")
-                    .font(.callout)
+                    .font(.subheadline)
                     .foregroundStyle(Velvet.muted)
             }
 
@@ -222,7 +222,7 @@ struct PrismView: View {
             .padding(.top, 4)
 
             Text("Data from TMDB. Streaming availability from JustWatch.")
-                .font(.caption2)
+                .font(.caption)
                 .foregroundStyle(Velvet.muted)
         }
     }
@@ -274,10 +274,10 @@ private struct MoodTile: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
                 Image(systemName: mood.icon)
-                    .font(.title3.weight(.semibold))
+                    .font(Velvet.display(.title3))
                     .foregroundStyle(selected ? BijouColor.night : Velvet.pink)
                 Text(mood.label)
-                    .font(.subheadline.weight(.bold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(selected ? BijouColor.night : Color.white)
                     .multilineTextAlignment(.leading)
                     .lineLimit(2)

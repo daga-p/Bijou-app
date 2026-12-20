@@ -19,7 +19,7 @@ struct AskView: View {
                             .font(Velvet.display(.largeTitle, weight: .semibold))
                             .foregroundStyle(.white)
                         Text("Describe what you fancy, or type a title.")
-                            .font(.callout)
+                            .font(.subheadline)
                             .foregroundStyle(Velvet.muted)
                     }
 
@@ -28,7 +28,7 @@ struct AskView: View {
                     if isThinking {
                         HStack(spacing: 10) {
                             ProgressView()
-                            Text("Looking…").font(.callout).foregroundStyle(Velvet.muted)
+                            Text("Looking…").font(.subheadline).foregroundStyle(Velvet.muted)
                         }
                         .frame(maxWidth: .infinity, minHeight: 120)
                     } else if let answer {
@@ -93,7 +93,7 @@ struct AskView: View {
                             .foregroundStyle(.white)
                             .multilineTextAlignment(.leading)
                         Spacer(minLength: 8)
-                        Image(systemName: "arrow.up.right").font(.footnote.weight(.bold)).foregroundStyle(Velvet.muted)
+                        Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(Velvet.muted)
                     }
                     .padding(.horizontal, 16)
                     .frame(maxWidth: .infinity, minHeight: 52)
@@ -110,8 +110,8 @@ struct AskView: View {
     private func results(_ answer: AskAnswer) -> some View {
         if !answer.query.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                Text("BIJOU UNDERSTOOD")
-                    .font(.caption2.weight(.heavy))
+                Text("Bijou understood")
+                    .font(.caption.weight(.semibold))
                     .kerning(1)
                     .foregroundStyle(Velvet.muted)
                 Text(answer.query.summary)
@@ -153,13 +153,13 @@ struct AskView: View {
                     .font(Velvet.display(.title3, weight: .semibold))
                     .foregroundStyle(.white)
                 Text("Try fewer conditions, or name a genre, a mood, an actor or a title you liked.")
-                    .font(.callout)
+                    .font(.subheadline)
                     .foregroundStyle(Velvet.muted)
             }
         }
 
         Text("Data from TMDB. Streaming availability from JustWatch.")
-            .font(.caption2)
+            .font(.caption)
             .foregroundStyle(Velvet.muted)
     }
 
@@ -190,7 +190,7 @@ struct AskView: View {
     private func followUps(_ answer: AskAnswer) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Refine")
-                .font(.subheadline.weight(.bold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Velvet.muted)
             FlowLayout {
                 if !answer.more.isEmpty {

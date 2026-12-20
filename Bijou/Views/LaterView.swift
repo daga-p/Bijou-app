@@ -5,6 +5,7 @@ import SwiftUI
 struct LaterView: View {
     @Environment(AppStore.self) private var store
     /// Called from the empty state, to send the user back to their picks.
+    @Binding var part: LibraryPart
     var onBrowse: () -> Void = {}
 
     @State private var filter: MediaType? = nil
@@ -41,13 +42,14 @@ struct LaterView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Later").font(Velvet.display(.largeTitle, weight: .semibold))
-                        if !store.watchlist.isEmpty {
-                            Text(summary).font(.subheadline).foregroundStyle(Velvet.muted)
-                        }
+                    Text("Library").font(Velvet.display(.largeTitle))
+                        .padding(.horizontal, 24)
+                    LibrarySwitch(part: $part)
+                        .padding(.horizontal, 24)
+                    if !store.watchlist.isEmpty {
+                        Text(summary).font(.subheadline).foregroundStyle(Velvet.muted)
+                            .padding(.horizontal, 24)
                     }
-                    .padding(.horizontal, 24)
 
                     if store.watchlist.isEmpty {
                         emptyState
@@ -74,8 +76,8 @@ struct LaterView: View {
         VStack(alignment: .leading, spacing: 12) {
             if let title = currentPick {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("TONIGHT FROM YOUR LIST")
-                        .font(.caption.weight(.bold))
+                    Text("Tonight from your list")
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(Velvet.pink)
                     NavigationLink(value: title) {
                         HStack(alignment: .top, spacing: 14) {
@@ -190,7 +192,7 @@ struct LaterView: View {
         if titles.isEmpty {
             Text(onlyMine ? "Nothing on your list streams on your services right now."
                           : "Nothing of this kind on your list yet.")
-                .font(.callout)
+                .font(.subheadline)
                 .foregroundStyle(Velvet.muted)
                 .padding(.horizontal, 24)
         } else {
@@ -217,7 +219,7 @@ struct LaterView: View {
                 .foregroundStyle(Velvet.pink)
             Text("Nothing saved yet").font(Velvet.display(.title3, weight: .semibold))
             Text("Tap Later or the bookmark on any title and it waits for you here, with where to watch it.")
-                .font(.callout)
+                .font(.subheadline)
                 .foregroundStyle(Velvet.muted)
                 .multilineTextAlignment(.center)
             Button("Browse your picks") { onBrowse() }
@@ -247,7 +249,7 @@ private struct LaterRow: View {
                         PlatformTag(title: title)
                         if let saved = store.savedDate(for: title) {
                             Text("Saved \(saved.formatted(.relative(presentation: .named)))")
-                                .font(.caption2)
+                                .font(.caption)
                                 .foregroundStyle(Velvet.muted)
                         }
                     }
@@ -272,7 +274,7 @@ private struct LaterRow: View {
                     Button {
                         withAnimation(.snappy) { store.hide(title) }
                     } label: {
-                        Label("Not for me (hide)", systemImage: "eye.slash")
+                        Label("Not interested (hide)", systemImage: "eye.slash")
                     }
                 } label: {
                     Image(systemName: "ellipsis")

@@ -18,7 +18,7 @@ struct TraktConnectView: View {
         NavigationStack {
             VStack(spacing: 24) {
                 BijouTile(size: 72)
-                Text("Connect Trakt").font(.title2.bold())
+                Text("Connect Trakt").font(Velvet.display(.title2))
                 Text("Bijou reads what you've watched on Trakt to improve your picks. It never posts anything to your account.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)

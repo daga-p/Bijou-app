@@ -33,7 +33,7 @@ struct TitleDetailView: View {
                     if let reviews = detail?.reviews, reviews.contains(where: { !hiddenReviews.contains($0.id) }) { reviewsSection(reviews) }
                     if let error { Text(error).font(.footnote).foregroundStyle(.orange) }
                     Text("Data from TMDB. Streaming availability from JustWatch.")
-                        .font(.caption2).foregroundStyle(Velvet.muted)
+                        .font(.caption).foregroundStyle(Velvet.muted)
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 18)
@@ -71,7 +71,7 @@ struct TitleDetailView: View {
                     if store.hiddenIDs.contains(title.id) {
                         Button { store.unhide(title) } label: { Label("Show in my picks again", systemImage: "eye") }
                     } else {
-                        Button { store.hide(title) } label: { Label("Not for me (hide)", systemImage: "eye.slash") }
+                        Button { store.hide(title) } label: { Label("Not interested (hide)", systemImage: "eye.slash") }
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -153,7 +153,7 @@ struct TitleDetailView: View {
         if items.count < 2, title.voteCount > 0 {
             items.append(Score(label: "TMDB", value: String(format: "%.1f", title.voteAverage)))
         }
-        if let pick { items.append(Score(label: "Your match", value: "\(pick.matchPercent)%")) }
+        if let pick { items.append(Score(label: "Your match", value: MatchLabel.short(pick.matchPercent))) }
         return items
     }
 
@@ -213,7 +213,7 @@ struct TitleDetailView: View {
                                 .frame(width: 48, height: 48)
                                 .clipShape(RoundedRectangle(cornerRadius: 10))
                                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(mine ? Velvet.pink : .clear, lineWidth: 3))
-                            Text(mine ? "In your plan" : provider.name).font(.caption2).lineLimit(1)
+                            Text(mine ? "In your plan" : provider.name).font(.caption).lineLimit(1)
                         }
                         .frame(width: 72)
                     }

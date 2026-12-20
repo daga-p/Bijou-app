@@ -1,9 +1,10 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Connected sources and your watch history. Saved titles live in the Later tab; services and taste in Settings.
+/// The Seen half of Library: connected sources and your watch history.
 struct HistoryView: View {
     @Environment(AppStore.self) private var store
+    @Binding var part: LibraryPart
     @State private var showImporter = false
     @State private var importStatus: String?
     @State private var importing = false
@@ -14,6 +15,12 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    LibrarySwitch(part: $part)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+
                 Section {
                     Button { showImporter = true } label: {
                         SourceRow(name: "Import a file",
@@ -59,7 +66,7 @@ struct HistoryView: View {
                                     }
                                     Text("\(item.source.label)\(item.count > 1 ? " · \(item.count) views" : "")")
                                 }
-                                .font(.caption2).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         .swipeActions { Button("Remove", role: .destructive) { store.removeWatched(item.id) } }
@@ -70,7 +77,7 @@ struct HistoryView: View {
 
                 if !store.hidden.isEmpty {
                     Section {
-                        DisclosureGroup("Hidden with Not for me (\(store.hidden.count))") {
+                        DisclosureGroup("Hidden titles (\(store.hidden.count))") {
                             ForEach(store.hidden) { title in
                                 HStack {
                                     TitleRow(title: title)
@@ -160,7 +167,7 @@ struct HistoryView: View {
                             }
                             Spacer(minLength: 8)
                             Text(Calendar.current.isDateInToday(episode.airDate) ? "Today" : episode.airDate.formatted(.dateTime.day().month(.abbreviated)))
-                                .font(.subheadline.weight(.bold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Velvet.pink)
                         }
                     }

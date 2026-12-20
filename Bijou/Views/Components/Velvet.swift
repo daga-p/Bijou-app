@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The "Velvet" look: dark, cinematic, built around the logo's night tile.
 enum Velvet {
@@ -9,9 +10,47 @@ enum Velvet {
     static let pink = BijouColor.pink
     static let line = Color.white.opacity(0.12)
 
-    /// Serif display type (Fraunces in the logo; the system serif stands in).
-    static func display(_ style: Font.TextStyle, weight: Font.Weight = .medium) -> Font {
-        .system(style, design: .serif).weight(weight)
+    /// Heading type, set in Manrope. There are three heading sizes in the whole app:
+    /// screen title, section title and card title. Everything else uses the system font.
+    /// The weight is fixed per size, so headings look the same on every screen.
+    static func display(_ style: Font.TextStyle, weight: Font.Weight = .bold) -> Font {
+        switch style {
+        case .largeTitle:
+            return .custom(HeadingFont.extraBold, size: 30, relativeTo: .largeTitle)
+        case .title, .title2:
+            return .custom(HeadingFont.bold, size: 22, relativeTo: .title2)
+        default:
+            return .custom(HeadingFont.bold, size: 18, relativeTo: .headline)
+        }
+    }
+}
+
+/// How well a pick fits, in words. A percentage would promise more precision than Bijou has.
+enum MatchLabel {
+    static func text(_ percent: Int) -> String {
+        percent >= 88 ? "Great match" : percent >= 76 ? "Good match" : "Worth a look"
+    }
+
+    static func short(_ percent: Int) -> String {
+        percent >= 88 ? "Great" : percent >= 76 ? "Good" : "Fair"
+    }
+}
+
+/// The Manrope files bundled in Resources/Fonts (listed under UIAppFonts in project.yml).
+enum HeadingFont {
+    static let semiBold = "Manrope-SemiBold"
+    static let bold = "Manrope-Bold"
+    static let extraBold = "Manrope-ExtraBold"
+
+    /// Makes Apple's own navigation titles (Library, Settings and so on) match the headings.
+    static func applyToNavigationBars() {
+        let bar = UINavigationBar.appearance()
+        if let large = UIFont(name: extraBold, size: 30) {
+            bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large)]
+        }
+        if let small = UIFont(name: bold, size: 17) {
+            bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: small)]
+        }
     }
 }
 
@@ -35,7 +74,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
-/// Round icon button with a small label, used for Later / Not for me / Seen / Loved it.
+/// Round icon button with a small label.
 struct RoundAction: View {
     let icon: String
     let label: String
@@ -110,7 +149,7 @@ struct SeenPill: View {
             withAnimation(.snappy) { store.toggleSeen(title) }
         } label: {
             Label("Seen", systemImage: "checkmark")
-                .font(.subheadline.weight(.bold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(seen ? BijouColor.night : Color.white)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
@@ -119,6 +158,76 @@ struct SeenPill: View {
         .buttonStyle(.plain)
         .sensoryFeedback(.selection, trigger: seen)
         .accessibilityAddTraits(seen ? .isSelected : [])
+    }
+}
+
+/// The two halves of the Library tab.
+enum LibraryPart: String, CaseIterable, Identifiable {
+    case toWatch = "To watch"
+    case seen = "Seen"
+    var id: String { rawValue }
+}
+
+/// Library: titles saved for later and titles already seen, behind one switch.
+struct LibraryView: View {
+    @State private var part = LibraryPart.toWatch
+    var onBrowse: () -> Void = {}
+
+    var body: some View {
+        switch part {
+        case .toWatch: LaterView(part: $part, onBrowse: onBrowse)
+        case .seen: HistoryView(part: $part)
+        }
+    }
+}
+
+/// The To watch / Seen switch at the top of both halves of Library.
+struct LibrarySwitch: View {
+    @Binding var part: LibraryPart
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(LibraryPart.allCases) { option in
+                let on = part == option
+                Button {
+                    part = option
+                } label: {
+                    Text(option.rawValue)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(on ? BijouColor.night : Color.white)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(on ? Color.white : Color.clear, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(Velvet.surface, in: Capsule())
+    }
+}
+
+/// "Later" toggle as a pill.
+struct LaterPill: View {
+    @Environment(AppStore.self) private var store
+    let title: Title
+
+    var body: some View {
+        let saved = store.isInWatchlist(title)
+        Button {
+            withAnimation(.snappy) { store.toggleWatchlist(title) }
+        } label: {
+            Label("Later", systemImage: saved ? "bookmark.fill" : "bookmark")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(saved ? BijouColor.night : Color.white)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .background(saved ? Color.white : Velvet.surface2, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: saved)
+        .accessibilityAddTraits(saved ? .isSelected : [])
     }
 }
 
@@ -131,7 +240,7 @@ struct QuickActionsMenu: ViewModifier {
         content.contextMenu {
             Button { store.rate(title, .up) } label: { Label("Loved it", systemImage: "hand.thumbsup") }
             Button { store.rate(title, .down) } label: { Label("Seen it, didn't like it", systemImage: "hand.thumbsdown") }
-            Button { store.hide(title) } label: { Label("Not for me (hide)", systemImage: "eye.slash") }
+            Button { store.hide(title) } label: { Label("Not interested (hide)", systemImage: "eye.slash") }
             Button { store.toggleSeen(title) } label: {
                 Label(store.watchedIDs.contains(title.id) ? "Mark as not seen" : "Seen", systemImage: "checkmark")
             }
@@ -157,11 +266,11 @@ struct PlatformTag: View {
             if let platform = store.platform(for: title) {
                 HStack(spacing: 4) {
                     if platform.mine {
-                        Image(systemName: "checkmark").font(.caption2.bold())
+                        Image(systemName: "checkmark").font(.caption.weight(.semibold))
                     }
                     Text(platform.name).lineLimit(1)
                 }
-                .font(.caption.weight(.bold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(platform.mine ? BijouColor.night : Color.white)
                 .padding(.horizontal, 8)
                 .frame(height: 24)
@@ -213,7 +322,7 @@ struct SearchField: View {
     }
 }
 
-/// Section heading in the serif display face.
+/// Section heading.
 struct SectionTitle: View {
     let text: String
     var body: some View {
@@ -243,7 +352,7 @@ struct GemCard: View {
     var badge: String? = nil
 
     private var meta: String {
-        var parts = ["\(matchPercent)% match", title.type.label]
+        var parts = [MatchLabel.text(matchPercent), title.type.label]
         if let year = title.year { parts.append(year) }
         if title.voteCount > 0 { parts.append(String(format: "★ %.1f", title.voteAverage)) }
         return parts.joined(separator: " · ")
@@ -261,8 +370,8 @@ struct GemCard: View {
                 NavigationLink(value: title) {
                     VStack(alignment: .leading, spacing: 5) {
                         if let badge {
-                            Text(badge.uppercased())
-                                .font(.caption2.weight(.heavy))
+                            Text(badge)
+                                .font(.caption.weight(.semibold))
                                 .kerning(0.6)
                                 .foregroundStyle(BijouColor.night)
                                 .padding(.horizontal, 8)
@@ -284,20 +393,7 @@ struct GemCard: View {
                 Spacer(minLength: 6)
 
                 HStack(spacing: 8) {
-                    let saved = store.isInWatchlist(title)
-                    Button {
-                        withAnimation(.snappy) { store.toggleWatchlist(title) }
-                    } label: {
-                        Label("Later", systemImage: saved ? "bookmark.fill" : "bookmark")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(saved ? BijouColor.night : Color.white)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 44)
-                            .background(saved ? Color.white : Velvet.surface2, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .sensoryFeedback(.selection, trigger: saved)
-                    .accessibilityAddTraits(saved ? .isSelected : [])
+                    LaterPill(title: title)
 
                     Button {
                         withAnimation(.snappy) { store.hide(title) }
@@ -309,7 +405,7 @@ struct GemCard: View {
                             .background(Velvet.surface2, in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Not for me")
+                    .accessibilityLabel("Not interested")
                 }
             }
             .frame(minHeight: 138)
@@ -320,7 +416,48 @@ struct GemCard: View {
     }
 }
 
-/// Confirms "Not for me" and lets the user take it back for a few seconds.
+/// Confirms "Seen" or a thumb, offers the thumbs, and lets the user take it back.
+struct SeenUndoBar: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        ZStack {
+            if let undo = store.lastSeen {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark").foregroundStyle(Velvet.muted).accessibilityHidden(true)
+                    Text("Seen: \(undo.title.name)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    ThumbButton(title: undo.title, rating: .down, circle: 40)
+                    ThumbButton(title: undo.title, rating: .up, circle: 40)
+                    Button("Undo") {
+                        withAnimation(.snappy) { store.undoSeen() }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Velvet.pink)
+                    .frame(minWidth: 44, minHeight: 44)
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, 8)
+                .frame(minHeight: 52)
+                .background(Velvet.surface2, in: Capsule())
+                .overlay(Capsule().strokeBorder(Velvet.line))
+                .padding(.horizontal, 16)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .task(id: undo.title.id) {
+                    try? await Task.sleep(for: .seconds(7))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.snappy) { store.lastSeen = nil }
+                }
+            }
+        }
+        .animation(.snappy, value: store.lastSeen?.title.id)
+    }
+}
+
+/// Confirms "Not interested" and lets the user take it back for a few seconds.
 struct UndoBar: View {
     @Environment(AppStore.self) private var store
 
@@ -337,7 +474,7 @@ struct UndoBar: View {
                     Button("Undo") {
                         withAnimation(.snappy) { store.unhide(undo.title) }
                     }
-                    .font(.subheadline.weight(.bold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Velvet.pink)
                     .frame(minWidth: 44, minHeight: 44)
                 }

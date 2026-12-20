@@ -48,7 +48,10 @@ struct OnboardingView: View {
             .accessibilityElement()
             .accessibilityLabel("Step \(step + 1) of \(stepCount)")
 
-            Button("Skip") { store.completeOnboarding() }
+            // Skips this step only, so the services step is still offered.
+            Button("Skip") {
+                if step == stepCount - 1 { store.completeOnboarding() } else { step += 1 }
+            }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Velvet.muted)
                 .frame(minHeight: 44)
@@ -85,7 +88,7 @@ private struct StepTitle: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(Velvet.display(.title)).foregroundStyle(.white)
                 .accessibilityAddTraits(.isHeader)
-            Text(subtitle).font(.callout).foregroundStyle(Velvet.muted)
+            Text(subtitle).font(.subheadline).foregroundStyle(Velvet.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

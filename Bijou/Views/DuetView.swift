@@ -70,7 +70,7 @@ struct DuetView: View {
                         .font(Velvet.display(.largeTitle, weight: .semibold))
                         .foregroundStyle(.white)
                     Text("You each swipe through the same 15 titles. Bijou shows the ones you both want to watch.")
-                        .font(.callout)
+                        .font(.subheadline)
                         .foregroundStyle(Velvet.muted)
                 }
 
@@ -138,7 +138,7 @@ struct DuetView: View {
     private var loading: some View {
         VStack(spacing: 16) {
             ProgressView()
-            Text("Dealing the cards…").font(.callout).foregroundStyle(Velvet.muted)
+            Text("Dealing the cards…").font(.subheadline).foregroundStyle(Velvet.muted)
         }
     }
 
@@ -154,7 +154,7 @@ struct DuetView: View {
                 .font(Velvet.display(.largeTitle, weight: .semibold))
                 .foregroundStyle(.white)
             Text("Your choices are hidden. The next person sees the same titles and swipes for themselves.")
-                .font(.callout)
+                .font(.subheadline)
                 .foregroundStyle(Velvet.muted)
                 .multilineTextAlignment(.center)
             Button("I'm ready") {
@@ -175,7 +175,7 @@ struct DuetView: View {
                     .font(Velvet.display(.title, weight: .semibold))
                     .foregroundStyle(.white)
                 Text("They scan this with their iPhone camera, or you send them the code. They need Bijou too.")
-                    .font(.callout)
+                    .font(.subheadline)
                     .foregroundStyle(Velvet.muted)
                     .multilineTextAlignment(.center)
 
@@ -211,7 +211,7 @@ struct DuetView: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Paste the message your partner sent you.")
-                    .font(.callout)
+                    .font(.subheadline)
                     .foregroundStyle(Velvet.muted)
                 TextField("BIJOU-TOGETHER-…", text: $joinCode, axis: .vertical)
                     .lineLimit(3...6)
@@ -271,7 +271,7 @@ struct DuetView: View {
                         .font(Velvet.display(.largeTitle, weight: .semibold))
                         .foregroundStyle(.white)
                     Text(detail)
-                        .font(.callout)
+                        .font(.subheadline)
                         .foregroundStyle(Velvet.muted)
                 }
 
@@ -344,8 +344,8 @@ private struct DuetResultRow: View {
             PosterView(url: title.posterURL(width: 185), width: 84)
             VStack(alignment: .leading, spacing: 6) {
                 if best {
-                    Text("BEST BET")
-                        .font(.caption2.weight(.heavy))
+                    Text("Best bet")
+                        .font(.caption.weight(.semibold))
                         .kerning(0.6)
                         .foregroundStyle(BijouColor.night)
                         .padding(.horizontal, 8)
@@ -493,7 +493,7 @@ private struct SwipeCard: View {
                         .lineLimit(2)
                     Text([title.type.label, title.year, title.voteCount > 0 ? String(format: "★ %.1f", title.voteAverage) : nil]
                         .compactMap { $0 }.joined(separator: " · "))
-                        .font(.footnote.weight(.medium))
+                        .font(.footnote)
                         .foregroundStyle(.white)
                     PlatformTag(title: title)
                     if !title.overview.isEmpty {
@@ -521,7 +521,7 @@ private struct SwipeCard: View {
 
     private func stamp(_ text: String, color: Color) -> some View {
         Text(text)
-            .font(.headline.weight(.heavy))
+            .font(.headline.weight(.bold))
             .kerning(1.2)
             .foregroundStyle(color)
             .padding(.horizontal, 12)

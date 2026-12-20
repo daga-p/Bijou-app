@@ -23,7 +23,7 @@ Bijou uses Trakt but is not endorsed or certified by Trakt.
 | Short onboarding: genres, actors, movies, series | Yes | Welcome screen, then 4 steps: genres, "Seen any of these?" with thumbs (plus search), people search, services you pay for |
 | Mark as seen, thumbs up / down | Yes | One tap on tonight's pick, on every row, in the bar on the detail screen, or long-press any poster. A thumb also marks the title as seen |
 | Platform tag on each title | Yes | Loaded per title from TMDB / JustWatch for your region. Pink with a tick when it is a service you pay for |
-| Tonight's picks | Yes | A swipeable carousel of the top five picks, each with Later, Not for me, Seen and Loved it |
+| Tonight's picks | Yes | A swipeable carousel of the top five picks, each with Later and Seen. Thumbs appear in the bar after Seen, and the rest is on a long press |
 | Trending now | Yes | Top of home: "New and acclaimed" (released in the last 75 days, rated 7+ on TMDB) and "Buzzing this week" (TMDB weekly trending) |
 | Recommendations | Yes | Merges "more like this" from favourites and history, favourite actors' best work, popular titles in your genres on your services, and weekly trending. Ranked on-device (`RecommendationEngine.swift`) with "why" labels |
 | Connect streaming accounts / history | Partly | Trakt sign-in, Netflix CSV import (matched to TMDB), manual "mark watched". Others: see below |
@@ -39,10 +39,10 @@ Bijou uses Trakt but is not endorsed or certified by Trakt.
 | Prism | Pick a mood and how long you have, get three "gems". Shuffle for three more | Card under tonight's picks (`Prism.swift`, `PrismView.swift`) |
 | Watch Together | Two people swipe the same 15 cards; Bijou shows what both want. Pass the phone, or invite with a QR code or pasted code. No server | Together tab (`Duet.swift`, `DuetView.swift`) |
 | Ask Bijou | Type what you fancy in plain words, or a title. Rules understand the request; iPhones with Apple Intelligence also use the on-device model | Ask tab (`AskBijou.swift`, `OnDeviceAsk.swift`, `AskView.swift`) |
-| Not for me | Hides a title everywhere for good without marking it seen, with Undo. Restore from Library | `AppStore.hide` |
+| Not interested | Hides a title everywhere for good without marking it seen, with Undo. Restore from Library | `AppStore.hide` |
 | Imports | One "Import a file" button for Netflix, Letterboxd, IMDb and TV Time CSV files; star ratings become thumbs | Library (`HistoryImport.swift`) |
 | New episode alerts | Bell on every series page, "Coming up" in Library, local notifications on the air date | `EpisodeAlerts.swift` |
-| Later | Its own tab for saved titles: where each streams, when it was saved, All/Series/Movies, "On my services", sorting, and "Pick one for me" | Later tab (`Later.swift`, `LaterView.swift`) |
+| Later | The "To watch" half of Library, for saved titles: where each streams, when it was saved, All/Series/Movies, "On my services", sorting, and "Pick one for me" | Library tab (`Later.swift`, `LaterView.swift`) |
 | Settings | Gear on For you and Library. "Only show titles on my services" switch, services, country, redo the taste quiz | `SettingsView.swift` |
 
 Run `xcodegen` again after pulling, so the new files, the `bijou://` link scheme and the
