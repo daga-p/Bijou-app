@@ -415,7 +415,7 @@ final class AppStore {
         acclaimed = ((try? await freshReleases) ?? []).filter { !seenOrHiddenIDs.contains($0.id) }
         let exclude = seenOrHiddenIDs.union(profile.favoriteTitles.map(\.id)).union(watchlist.map(\.id))
         recommendations = engine.rank(candidates, profile: profile, excluding: exclude)
-        if candidates.isEmpty { lastError = "Couldn't load suggestions. Check your connection and TMDB token." }
+        if candidates.isEmpty { lastError = "Couldn't load suggestions. Check your connection and try again." }
         if filtersToMyServices {
             // Settings: keep only what streams on the user's services. Checks the best 80 picks.
             let top = Array(recommendations.prefix(80))

@@ -3,7 +3,7 @@ import Security
 
 /// Stores small secrets (like the Trakt sign-in) in the iOS Keychain.
 enum KeychainStore {
-    private static let service = "com.example.bijou"
+    private static let service = Bundle.main.bundleIdentifier ?? "io.github.daga-p.bijou"
 
     static func save<T: Encodable>(_ value: T, account: String) throws {
         let data = try JSONEncoder().encode(value)
