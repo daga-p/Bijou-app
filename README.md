@@ -40,6 +40,8 @@ compiled: it was written without a Mac, so expect a few small fixes on the first
 | Not for me | Hides a title everywhere for good without marking it seen, with Undo. Restore from Library | `AppStore.hide` |
 | Imports | One "Import a file" button for Netflix, Letterboxd, IMDb and TV Time CSV files; star ratings become thumbs | Library (`HistoryImport.swift`) |
 | New episode alerts | Bell on every series page, "Coming up" in Library, local notifications on the air date | `EpisodeAlerts.swift` |
+| Later | Its own tab for saved titles: where each streams, when it was saved, All/Series/Movies, "On my services", sorting, and "Pick one for me" | Later tab (`Later.swift`, `LaterView.swift`) |
+| Settings | Gear on For you and Library. "Only show titles on my services" switch, services, country, redo the taste quiz | `SettingsView.swift` |
 
 Run `xcodegen` again after pulling, so the new files, the `bijou://` link scheme and the
 background refresh setting reach the Xcode project.

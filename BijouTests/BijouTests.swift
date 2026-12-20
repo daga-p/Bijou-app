@@ -296,3 +296,59 @@ final class EpisodeAlertTests: XCTestCase {
         XCTAssertEqual(EpisodeAlerts.text(for: later).body, "Season 3, episode 4 is out today: The Board")
     }
 }
+
+final class LaterTests: XCTestCase {
+    func testSorting() {
+        let a = makeTitle(1, name: "Zodiac", rating: 7.7)
+        let b = makeTitle(2, name: "arrival", rating: 7.9)
+        let c = makeTitle(3, .tv, name: "Mad Men", rating: 8.6)
+        let now = Date.now
+        let dates = [AppStore.key(for: a.id): now.addingTimeInterval(-300),
+                     AppStore.key(for: b.id): now.addingTimeInterval(-100),
+                     AppStore.key(for: c.id): now.addingTimeInterval(-200)]
+        XCTAssertEqual(LaterList.sorted([a, b, c], by: .newest, dates: dates).map(\.tmdbID), [2, 3, 1])
+        XCTAssertEqual(LaterList.sorted([a, b, c], by: .oldest, dates: dates).map(\.tmdbID), [1, 3, 2])
+        XCTAssertEqual(LaterList.sorted([a, b, c], by: .rating, dates: dates).map(\.tmdbID), [3, 2, 1])
+        XCTAssertEqual(LaterList.sorted([a, b, c], by: .name, dates: dates).map(\.tmdbID), [2, 3, 1])
+        // Without dates the stored order (newest first) is kept.
+        XCTAssertEqual(LaterList.sorted([a, b, c], by: .newest, dates: [:]).map(\.tmdbID), [1, 2, 3])
+        XCTAssertEqual(LaterList.sorted([a, b, c], by: .oldest, dates: [:]).map(\.tmdbID), [3, 2, 1])
+    }
+
+    func testPickPrefersMyServicesAndSkipsShown() {
+        let a = makeTitle(1), b = makeTitle(2), c = makeTitle(3)
+        for _ in 0..<20 {
+            XCTAssertEqual(LaterList.pick(from: [a, b, c], preferred: [b.id], excluding: [])?.tmdbID, 2)
+        }
+        XCTAssertEqual(LaterList.pick(from: [a, b, c], preferred: [b.id], excluding: [b.id, a.id])?.tmdbID, 3)
+        XCTAssertNil(LaterList.pick(from: [a, b], preferred: [], excluding: [a.id, b.id]))
+    }
+
+    @MainActor
+    func testSavingRecordsDateAndRemovingClearsIt() {
+        let store = AppStore(tmdb: nil, omdb: nil, trakt: nil)
+        let title = makeTitle(777)
+        store.watchlist = []
+        store.laterDates = [:]
+        store.toggleWatchlist(title)
+        XCTAssertNotNil(store.savedDate(for: title))
+        XCTAssertEqual(AppStore.key(for: title.id), "movie-777")
+        store.toggleWatchlist(title)
+        XCTAssertNil(store.savedDate(for: title))
+        XCTAssertTrue(store.watchlist.isEmpty)
+    }
+
+    @MainActor
+    func testOnlyMyServicesNeedsServices() {
+        let store = AppStore(tmdb: nil, omdb: nil, trakt: nil)
+        let servicesBefore = store.profile.serviceIDs
+        let switchBefore = store.onlyMyServices
+        store.onlyMyServices = true
+        store.profile.serviceIDs = []
+        XCTAssertFalse(store.filtersToMyServices)
+        store.profile.serviceIDs = [8]
+        XCTAssertTrue(store.filtersToMyServices)
+        store.profile.serviceIDs = servicesBefore
+        store.onlyMyServices = switchBefore
+    }
+}

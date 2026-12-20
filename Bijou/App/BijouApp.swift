@@ -33,7 +33,7 @@ struct RootView: View {
     @State private var started = false
     @State private var tab = AppTab.home
 
-    private enum AppTab: Hashable { case home, ask, duet, library }
+    private enum AppTab: Hashable { case home, ask, duet, later, library }
 
     var body: some View {
         Group {
@@ -56,6 +56,9 @@ struct RootView: View {
                     DuetView()
                         .tabItem { Label("Together", systemImage: "person.2.fill") }
                         .tag(AppTab.duet)
+                    LaterView(onBrowse: { tab = .home })
+                        .tabItem { Label("Later", systemImage: "bookmark.fill") }
+                        .tag(AppTab.later)
                     HistoryView()
                         .tabItem { Label("Library", systemImage: "books.vertical") }
                         .tag(AppTab.library)

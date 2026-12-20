@@ -212,7 +212,9 @@ extension AppStore {
         guard let tmdb, !query.isEmpty else { return AskAnswer(query: query, picks: [], more: [], titleMatches: []) }
         let profile = self.profile
         let types: [MediaType] = query.type.map { [$0] } ?? [.movie, .tv]
-        let services = query.onlyMyServices ? query.serviceIDs.union(profile.serviceIDs) : query.serviceIDs
+        // The Settings switch makes every answer "on my services", unless a service was named.
+        let mineOnly = query.onlyMyServices || (filtersToMyServices && query.serviceIDs.isEmpty)
+        let services = mineOnly ? query.serviceIDs.union(profile.serviceIDs) : query.serviceIDs
         var reason = "Fits what you asked for"
         var candidates: [Title] = []
         var checkProviders = false

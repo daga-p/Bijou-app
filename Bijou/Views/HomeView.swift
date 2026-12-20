@@ -67,8 +67,10 @@ struct HomeView: View {
             Text(Date.now.formatted(.dateTime.weekday(.wide)))
                 .font(.subheadline)
                 .foregroundStyle(Velvet.muted)
+            SettingsButton()
         }
-        .padding(.horizontal, 24)
+        .padding(.leading, 24)
+        .padding(.trailing, 12)
     }
 
     /// Series / Movies / All. Applies to everything on the page.
@@ -160,7 +162,9 @@ struct HomeView: View {
 
             if picks.isEmpty {
                 if !store.isLoading {
-                    Text("You're all caught up. Pull down to refresh your picks.")
+                    Text(store.filtersToMyServices
+                         ? "Nothing new on your services right now. Pull down to refresh, or turn off \"Only show titles on my services\" in Settings."
+                         : "You're all caught up. Pull down to refresh your picks.")
                         .font(.callout)
                         .foregroundStyle(Velvet.muted)
                         .padding(.horizontal, 24)

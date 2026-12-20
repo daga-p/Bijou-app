@@ -218,6 +218,7 @@ extension AppStore {
                 if parsed.isWatchlist {
                     if !watchedIDs.contains(title.id), !isInWatchlist(title), !hiddenIDs.contains(title.id) {
                         watchlist.append(title)
+                        laterDates[Self.key(for: title.id)] = .now
                     }
                 } else {
                     recordImported(title, source: parsed.format.source, count: max(entry.count, 1),
