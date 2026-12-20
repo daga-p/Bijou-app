@@ -1,9 +1,10 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Connected sources and your watch history. Saved titles live in the Later tab; services and taste in Settings.
+/// The Seen half of Library: connected sources and your watch history.
 struct HistoryView: View {
     @Environment(AppStore.self) private var store
+    @Binding var part: LibraryPart
     @State private var showImporter = false
     @State private var importStatus: String?
     @State private var importing = false
@@ -14,6 +15,12 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    LibrarySwitch(part: $part)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+
                 Section {
                     Button { showImporter = true } label: {
                         SourceRow(name: "Import a file",

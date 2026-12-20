@@ -161,6 +161,53 @@ struct SeenPill: View {
     }
 }
 
+/// The two halves of the Library tab.
+enum LibraryPart: String, CaseIterable, Identifiable {
+    case toWatch = "To watch"
+    case seen = "Seen"
+    var id: String { rawValue }
+}
+
+/// Library: titles saved for later and titles already seen, behind one switch.
+struct LibraryView: View {
+    @State private var part = LibraryPart.toWatch
+    var onBrowse: () -> Void = {}
+
+    var body: some View {
+        switch part {
+        case .toWatch: LaterView(part: $part, onBrowse: onBrowse)
+        case .seen: HistoryView(part: $part)
+        }
+    }
+}
+
+/// The To watch / Seen switch at the top of both halves of Library.
+struct LibrarySwitch: View {
+    @Binding var part: LibraryPart
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(LibraryPart.allCases) { option in
+                let on = part == option
+                Button {
+                    part = option
+                } label: {
+                    Text(option.rawValue)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(on ? BijouColor.night : Color.white)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(on ? Color.white : Color.clear, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(Velvet.surface, in: Capsule())
+    }
+}
+
 /// "Later" toggle as a pill.
 struct LaterPill: View {
     @Environment(AppStore.self) private var store

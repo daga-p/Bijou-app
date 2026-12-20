@@ -8,6 +8,7 @@ struct HomeView: View {
     @State private var trendingTab = TrendingTab.acclaimed
     @State private var showPrism = false
     @State private var showAllMore = false
+    @State private var showSearch = false
 
     enum TrendingTab: String, CaseIterable, Identifiable {
         case acclaimed = "New and acclaimed"
@@ -50,12 +51,10 @@ struct HomeView: View {
                 .padding(.bottom, 24)
             }
             .background(Velvet.ground.ignoresSafeArea())
-            .overlay {
-                if store.isLoading && store.recommendations.isEmpty { ProgressView("Finding picks…") }
-            }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Title.self) { TitleDetailView(title: $0) }
             .sheet(isPresented: $showPrism) { PrismView() }
+            .sheet(isPresented: $showSearch) { SearchView() }
             .refreshable { await store.refresh() }
             .task { if store.recommendations.isEmpty { await store.refresh() } }
         }
@@ -68,6 +67,17 @@ struct HomeView: View {
             Text(Date.now.formatted(.dateTime.weekday(.wide)))
                 .font(.subheadline)
                 .foregroundStyle(Velvet.muted)
+            Button {
+                showSearch = true
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white)
+            .accessibilityLabel("Search")
             SettingsButton()
         }
         .padding(.leading, 24)
@@ -162,7 +172,9 @@ struct HomeView: View {
                 .padding(.horizontal, 24)
 
             if picks.isEmpty {
-                if !store.isLoading {
+                if store.isLoading && store.recommendations.isEmpty {
+                    PickSkeleton().padding(.horizontal, 24)
+                } else if !store.isLoading {
                     Text(store.filtersToMyServices
                          ? "Nothing new on your services right now. Pull down to refresh, or turn off \"Only show titles on my services\" in Settings."
                          : "You're all caught up. Pull down to refresh your picks.")
@@ -234,6 +246,28 @@ struct HomeView: View {
             }
         }
         .padding(.horizontal, 24)
+    }
+}
+
+/// Grey shapes in the layout of a pick, shown while the first picks load.
+private struct PickSkeleton: View {
+    @State private var dim = false
+
+    var body: some View {
+        VStack(spacing: 14) {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(Velvet.surface)
+                .frame(height: 230)
+            HStack(spacing: 10) {
+                Capsule().fill(Velvet.surface).frame(height: 48)
+                Capsule().fill(Velvet.surface).frame(height: 48)
+            }
+        }
+        .opacity(dim ? 0.5 : 1)
+        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: dim)
+        .onAppear { dim = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Finding picks")
     }
 }
 
@@ -376,6 +410,7 @@ private struct PickRow: View {
 
 struct SearchView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var results: [Title] = []
 
@@ -395,6 +430,11 @@ struct SearchView: View {
             .navigationTitle("Search")
             .navigationDestination(for: Title.self) { TitleDetailView(title: $0) }
             .searchable(text: $query, prompt: "Title")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
             .task(id: query) {
                 guard query.count >= 2 else { results = []; return }
                 try? await Task.sleep(for: .milliseconds(300))

@@ -42,7 +42,7 @@ Bijou uses Trakt but is not endorsed or certified by Trakt.
 | Not interested | Hides a title everywhere for good without marking it seen, with Undo. Restore from Library | `AppStore.hide` |
 | Imports | One "Import a file" button for Netflix, Letterboxd, IMDb and TV Time CSV files; star ratings become thumbs | Library (`HistoryImport.swift`) |
 | New episode alerts | Bell on every series page, "Coming up" in Library, local notifications on the air date | `EpisodeAlerts.swift` |
-| Later | Its own tab for saved titles: where each streams, when it was saved, All/Series/Movies, "On my services", sorting, and "Pick one for me" | Later tab (`Later.swift`, `LaterView.swift`) |
+| Later | The "To watch" half of Library, for saved titles: where each streams, when it was saved, All/Series/Movies, "On my services", sorting, and "Pick one for me" | Library tab (`Later.swift`, `LaterView.swift`) |
 | Settings | Gear on For you and Library. "Only show titles on my services" switch, services, country, redo the taste quiz | `SettingsView.swift` |
 
 Run `xcodegen` again after pulling, so the new files, the `bijou://` link scheme and the

@@ -5,6 +5,7 @@ import SwiftUI
 struct LaterView: View {
     @Environment(AppStore.self) private var store
     /// Called from the empty state, to send the user back to their picks.
+    @Binding var part: LibraryPart
     var onBrowse: () -> Void = {}
 
     @State private var filter: MediaType? = nil
@@ -41,13 +42,14 @@ struct LaterView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Later").font(Velvet.display(.largeTitle, weight: .semibold))
-                        if !store.watchlist.isEmpty {
-                            Text(summary).font(.subheadline).foregroundStyle(Velvet.muted)
-                        }
+                    Text("Library").font(Velvet.display(.largeTitle))
+                        .padding(.horizontal, 24)
+                    LibrarySwitch(part: $part)
+                        .padding(.horizontal, 24)
+                    if !store.watchlist.isEmpty {
+                        Text(summary).font(.subheadline).foregroundStyle(Velvet.muted)
+                            .padding(.horizontal, 24)
                     }
-                    .padding(.horizontal, 24)
 
                     if store.watchlist.isEmpty {
                         emptyState
