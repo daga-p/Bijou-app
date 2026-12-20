@@ -9,6 +9,7 @@ struct TitleDetailView: View {
 
     @State private var pick: Recommendation?
     @State private var showAlertPrimer = false
+    @AppStorage("hiddenReviewIDs") private var hiddenReviewIDs = ""
 
     var body: some View {
         ScrollView {
@@ -29,7 +30,7 @@ struct TitleDetailView: View {
                     }
                     if let watch = detail?.whereToWatch { whereToWatch(watch) }
                     if let cast = detail?.cast, !cast.isEmpty { castRow(cast) }
-                    if let reviews = detail?.reviews, !reviews.isEmpty { reviewsSection(reviews) }
+                    if let reviews = detail?.reviews, reviews.contains(where: { !hiddenReviews.contains($0.id) }) { reviewsSection(reviews) }
                     if let error { Text(error).font(.footnote).foregroundStyle(.orange) }
                     Text("Data from TMDB. Streaming availability from JustWatch.")
                         .font(.caption2).foregroundStyle(Velvet.muted)
@@ -246,14 +247,39 @@ struct TitleDetailView: View {
         }
     }
 
+    /// Ids of reviews this person chose to hide, kept between launches.
+    private var hiddenReviews: Set<String> {
+        Set(hiddenReviewIDs.split(separator: ",").map(String.init))
+    }
+
+    private func hide(_ review: Review) {
+        hiddenReviewIDs = (hiddenReviews.union([review.id])).sorted().joined(separator: ",")
+    }
+
     private func reviewsSection(_ reviews: [Review]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("What viewers say").font(.headline)
-            ForEach(reviews.prefix(5)) { review in
+            Text("Written by TMDB members. They are not Bijou's views.")
+                .font(.caption).foregroundStyle(Velvet.muted)
+            ForEach(reviews.filter { !hiddenReviews.contains($0.id) }.prefix(5)) { review in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text(review.author).font(.subheadline.bold())
                         if let rating = review.rating { Text("★ \(Int(rating))/10").font(.caption).foregroundStyle(Velvet.muted) }
+                        Spacer()
+                        // Reviews are written by TMDB members, so anyone can hide one or report it there.
+                        Menu {
+                            Button("Hide this review", systemImage: "eye.slash") { hide(review) }
+                            if let url = AppInfo.reviewURL(id: review.id) {
+                                Link(destination: url) { Label("Report on TMDB", systemImage: "flag") }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .frame(width: 32, height: 24)
+                                .contentShape(Rectangle())
+                        }
+                        .foregroundStyle(Velvet.muted)
+                        .accessibilityLabel("Review options")
                     }
                     Text(review.content).font(.subheadline).foregroundStyle(Velvet.muted).lineLimit(6)
                 }

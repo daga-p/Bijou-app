@@ -43,7 +43,9 @@ struct HistoryView: View {
 
                 Section("Seen (\(store.watched.count))") {
                     if store.watched.isEmpty {
-                        Text("Nothing yet. Tap Seen or a thumb on any title, connect Trakt or import a file.").foregroundStyle(.secondary)
+                        Text(store.trakt == nil
+                             ? "Nothing yet. Tap Seen or a thumb on any title, or import a file."
+                             : "Nothing yet. Tap Seen or a thumb on any title, connect Trakt or import a file.").foregroundStyle(.secondary)
                     }
                     ForEach(store.watched.sorted { ($0.lastWatched ?? .distantPast) > ($1.lastWatched ?? .distantPast) }) { item in
                         NavigationLink(value: item.title) {
@@ -103,7 +105,8 @@ struct HistoryView: View {
     @ViewBuilder
     private var traktRows: some View {
         if store.trakt == nil {
-            SourceRow(name: "Trakt", detail: "Add your Trakt Client ID to Config/Secrets.xcconfig to turn this on", icon: "link", available: false)
+            // This build has no Trakt Client ID, so Trakt is left out.
+            EmptyView()
         } else if store.isTraktConnected {
             Button { Task { await importTrakt() } } label: {
                 SourceRow(name: "Trakt · connected",

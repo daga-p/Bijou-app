@@ -5,7 +5,8 @@ import UserNotifications
 /// Everything is scheduled on the phone, so there is no server to run.
 enum EpisodeAlerts {
     static let idPrefix = "bijou.episode."
-    static let refreshTaskID = "com.example.bijou.refresh"
+    /// Matches BGTaskSchedulerPermittedIdentifiers in project.yml.
+    static let refreshTaskID = (Bundle.main.bundleIdentifier ?? "io.github.daga-p.bijou") + ".refresh"
 
     /// The words of an alert. Pure, so it can be tested.
     static func text(for episode: UpcomingEpisode) -> (title: String, body: String) {

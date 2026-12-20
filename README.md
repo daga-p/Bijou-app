@@ -1,8 +1,10 @@
 # Bijou
 
 An iOS app that recommends movies and series from your taste, your watch history,
-ratings, reviews and what's trending. SwiftUI, iOS 17+. First version, not yet
-compiled: it was written without a Mac, so expect a few small fixes on the first build.
+ratings, reviews and what's trending. SwiftUI, iOS 17+. Free, with no ads.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+Bijou uses Trakt but is not endorsed or certified by Trakt.
 
 ## Run it
 
@@ -85,6 +87,19 @@ above a free tier), Google Trends, or a small backend that tracks TMDB popularit
 - `Bijou/Assets.xcassets`: app icon (Night, 1024 px) and accent colour
 - `Bijou/Views/`: onboarding, For you, Prism, Ask, Watch Together, detail, Library
 - `BijouTests/`: parser and ranking tests
+
+## App Store release
+
+- Bundle ID `io.github.daga-p.bijou`, version and build number live in `project.yml`. Raise
+  `CURRENT_PROJECT_VERSION` by one for every upload.
+- Put your Apple Team ID in `Config/Secrets.xcconfig` as `DEVELOPMENT_TEAM`, so signing survives
+  every `xcodegen generate`.
+- Store builds: leave `OMDB_API_KEY` empty (OMDb is not licensed by IMDb) and use the Client ID of
+  the Trakt **Production** app, or leave `TRAKT_CLIENT_ID` empty to hide Trakt.
+- `Bijou/PrivacyInfo.xcprivacy` is the privacy manifest: no tracking, no collected data.
+- `docs/` is the support page and privacy policy, served by GitHub Pages at
+  https://daga-p.github.io/Bijou-app/ (Settings > Pages > branch `main`, folder `/docs`).
+- Settings > Credits carries the TMDB, JustWatch and Trakt notices their terms ask for.
 
 ## Known limits / next steps
 

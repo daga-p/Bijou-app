@@ -78,9 +78,35 @@ struct SettingsView: View {
 
                 Section {
                     Text("Bijou is free and has no ads. Everything you mark stays on this iPhone.")
-                    Text("Titles and scores come from TMDB. Where-to-watch data comes from JustWatch.")
+                        .font(.footnote)
+                        .foregroundStyle(Velvet.muted)
+                    Link("Privacy policy", destination: AppInfo.privacyURL)
+                    Link("Help and contact", destination: AppInfo.supportURL)
+                    LabeledContent("Version", value: AppInfo.version)
                 } header: {
                     Text("About")
+                }
+                .listRowBackground(Velvet.surface)
+
+                Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Image("TMDBLogo")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(height: 14)
+                            .accessibilityLabel("TMDB")
+                        Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
+                    }
+                    .padding(.vertical, 4)
+                    Text("Titles, posters, scores and viewer reviews come from TMDB. Where-to-watch data comes from JustWatch.")
+                    if store.trakt != nil {
+                        Text("Bijou uses Trakt but is not endorsed or certified by Trakt.")
+                    }
+                    Text("Netflix, Letterboxd, IMDb, TV Time and the names of streaming services belong to their owners. Bijou is not affiliated with any of them.")
+                    Link("themoviedb.org", destination: AppInfo.tmdbURL)
+                    Link("justwatch.com", destination: AppInfo.justWatchURL)
+                } header: {
+                    Text("Credits")
                 }
                 .font(.footnote)
                 .foregroundStyle(Velvet.muted)
