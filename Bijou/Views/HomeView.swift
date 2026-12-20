@@ -41,7 +41,7 @@ struct HomeView: View {
                         .padding(.horizontal, 24)
                     if picks.count > 5 { moreSection }
                     Text("Data from TMDB.")
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(Velvet.muted)
                         .padding(.horizontal, 24)
                 }
@@ -165,7 +165,7 @@ struct HomeView: View {
                     Text(store.filtersToMyServices
                          ? "Nothing new on your services right now. Pull down to refresh, or turn off \"Only show titles on my services\" in Settings."
                          : "You're all caught up. Pull down to refresh your picks.")
-                        .font(.callout)
+                        .font(.subheadline)
                         .foregroundStyle(Velvet.muted)
                         .padding(.horizontal, 24)
                 }
@@ -238,7 +238,7 @@ private struct TrendingCard: View {
             PosterView(url: title.posterURL(width: 342), width: 112, radius: 14)
                 .overlay(alignment: .topLeading) {
                     Text("\(rank)")
-                        .font(.footnote.bold())
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(minWidth: 26, minHeight: 26)
                         .background(Velvet.ground, in: Circle())
@@ -247,7 +247,7 @@ private struct TrendingCard: View {
                 .overlay(alignment: .bottomTrailing) {
                     if store.watchedIDs.contains(title.id) {
                         Image(systemName: "checkmark")
-                            .font(.caption.bold())
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(BijouColor.night)
                             .frame(width: 26, height: 26)
                             .background(Velvet.pink, in: Circle())
@@ -293,7 +293,7 @@ private struct HeroCard: View {
             }
             .overlay(alignment: .topLeading) {
                 Text("\(rec.matchPercent)% match")
-                    .font(.footnote.bold())
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .frame(height: 28)
@@ -309,7 +309,7 @@ private struct HeroCard: View {
                         .font(Velvet.display(.title, weight: .semibold))
                         .foregroundStyle(.white)
                         .lineLimit(2)
-                    Text(meta).font(.footnote.weight(.medium)).foregroundStyle(.white)
+                    Text(meta).font(.footnote).foregroundStyle(.white)
                     if let reason = rec.reasons.first {
                         Text(reason).font(.footnote).foregroundStyle(BijouColor.blush)
                     }

@@ -38,6 +38,8 @@ targets:
         UILaunchScreen:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # The heading font. The files live in Bijou/Resources/Fonts.
+        UIAppFonts: [Manrope-SemiBold.ttf, Manrope-Bold.ttf, Manrope-ExtraBold.ttf]
         TMDBReadToken: $(TMDB_READ_TOKEN)
         OMDbAPIKey: $(OMDB_API_KEY)
         TraktClientID: $(TRAKT_CLIENT_ID)

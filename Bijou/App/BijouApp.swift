@@ -6,6 +6,10 @@ struct BijouApp: App {
     @State private var store = AppStore()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        HeadingFont.applyToNavigationBars()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()

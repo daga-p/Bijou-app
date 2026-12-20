@@ -85,7 +85,7 @@ private struct StepTitle: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(Velvet.display(.title)).foregroundStyle(.white)
                 .accessibilityAddTraits(.isHeader)
-            Text(subtitle).font(.callout).foregroundStyle(Velvet.muted)
+            Text(subtitle).font(.subheadline).foregroundStyle(Velvet.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

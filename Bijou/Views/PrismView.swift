@@ -10,7 +10,7 @@ struct PrismCard: View {
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("PRISM")
-                        .font(.caption.weight(.heavy))
+                        .font(.caption.weight(.semibold))
                         .kerning(1.6)
                         .foregroundStyle(.white.opacity(0.85))
                     Text("Not feeling these?")
@@ -23,7 +23,7 @@ struct PrismCard: View {
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "sparkles")
-                    .font(.title2.weight(.semibold))
+                    .font(Velvet.display(.title2))
                     .foregroundStyle(BijouColor.night)
                     .frame(width: 56, height: 56)
                     .background(Color.white, in: Circle())
@@ -173,7 +173,7 @@ struct PrismView: View {
     private var loading: some View {
         VStack(spacing: 16) {
             ProgressView()
-            Text("Cutting your gems…").font(.callout).foregroundStyle(Velvet.muted)
+            Text("Cutting your gems…").font(.subheadline).foregroundStyle(Velvet.muted)
         }
         .frame(maxWidth: .infinity, minHeight: 320)
     }
@@ -193,7 +193,7 @@ struct PrismView: View {
 
             if gems.isEmpty {
                 Text("Nothing new fits that mood and time right now. Try another mood, or give yourself a little longer.")
-                    .font(.callout)
+                    .font(.subheadline)
                     .foregroundStyle(Velvet.muted)
             }
 
@@ -222,7 +222,7 @@ struct PrismView: View {
             .padding(.top, 4)
 
             Text("Data from TMDB. Streaming availability from JustWatch.")
-                .font(.caption2)
+                .font(.caption)
                 .foregroundStyle(Velvet.muted)
         }
     }
@@ -274,10 +274,10 @@ private struct MoodTile: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
                 Image(systemName: mood.icon)
-                    .font(.title3.weight(.semibold))
+                    .font(Velvet.display(.title3))
                     .foregroundStyle(selected ? BijouColor.night : Velvet.pink)
                 Text(mood.label)
-                    .font(.subheadline.weight(.bold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(selected ? BijouColor.night : Color.white)
                     .multilineTextAlignment(.leading)
                     .lineLimit(2)

@@ -33,7 +33,7 @@ struct TitleDetailView: View {
                     if let reviews = detail?.reviews, reviews.contains(where: { !hiddenReviews.contains($0.id) }) { reviewsSection(reviews) }
                     if let error { Text(error).font(.footnote).foregroundStyle(.orange) }
                     Text("Data from TMDB. Streaming availability from JustWatch.")
-                        .font(.caption2).foregroundStyle(Velvet.muted)
+                        .font(.caption).foregroundStyle(Velvet.muted)
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 18)
@@ -213,7 +213,7 @@ struct TitleDetailView: View {
                                 .frame(width: 48, height: 48)
                                 .clipShape(RoundedRectangle(cornerRadius: 10))
                                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(mine ? Velvet.pink : .clear, lineWidth: 3))
-                            Text(mine ? "In your plan" : provider.name).font(.caption2).lineLimit(1)
+                            Text(mine ? "In your plan" : provider.name).font(.caption).lineLimit(1)
                         }
                         .frame(width: 72)
                     }

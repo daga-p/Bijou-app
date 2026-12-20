@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The "Velvet" look: dark, cinematic, built around the logo's night tile.
 enum Velvet {
@@ -9,9 +10,36 @@ enum Velvet {
     static let pink = BijouColor.pink
     static let line = Color.white.opacity(0.12)
 
-    /// Serif display type (Fraunces in the logo; the system serif stands in).
-    static func display(_ style: Font.TextStyle, weight: Font.Weight = .medium) -> Font {
-        .system(style, design: .serif).weight(weight)
+    /// Heading type, set in Manrope. There are three heading sizes in the whole app:
+    /// screen title, section title and card title. Everything else uses the system font.
+    /// The weight is fixed per size, so headings look the same on every screen.
+    static func display(_ style: Font.TextStyle, weight: Font.Weight = .bold) -> Font {
+        switch style {
+        case .largeTitle:
+            return .custom(HeadingFont.extraBold, size: 30, relativeTo: .largeTitle)
+        case .title, .title2:
+            return .custom(HeadingFont.bold, size: 22, relativeTo: .title2)
+        default:
+            return .custom(HeadingFont.bold, size: 18, relativeTo: .headline)
+        }
+    }
+}
+
+/// The Manrope files bundled in Resources/Fonts (listed under UIAppFonts in project.yml).
+enum HeadingFont {
+    static let semiBold = "Manrope-SemiBold"
+    static let bold = "Manrope-Bold"
+    static let extraBold = "Manrope-ExtraBold"
+
+    /// Makes Apple's own navigation titles (Library, Settings and so on) match the headings.
+    static func applyToNavigationBars() {
+        let bar = UINavigationBar.appearance()
+        if let large = UIFont(name: extraBold, size: 30) {
+            bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large)]
+        }
+        if let small = UIFont(name: bold, size: 17) {
+            bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: small)]
+        }
     }
 }
 
@@ -110,7 +138,7 @@ struct SeenPill: View {
             withAnimation(.snappy) { store.toggleSeen(title) }
         } label: {
             Label("Seen", systemImage: "checkmark")
-                .font(.subheadline.weight(.bold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(seen ? BijouColor.night : Color.white)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
@@ -157,11 +185,11 @@ struct PlatformTag: View {
             if let platform = store.platform(for: title) {
                 HStack(spacing: 4) {
                     if platform.mine {
-                        Image(systemName: "checkmark").font(.caption2.bold())
+                        Image(systemName: "checkmark").font(.caption.weight(.semibold))
                     }
                     Text(platform.name).lineLimit(1)
                 }
-                .font(.caption.weight(.bold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(platform.mine ? BijouColor.night : Color.white)
                 .padding(.horizontal, 8)
                 .frame(height: 24)
@@ -213,7 +241,7 @@ struct SearchField: View {
     }
 }
 
-/// Section heading in the serif display face.
+/// Section heading.
 struct SectionTitle: View {
     let text: String
     var body: some View {
@@ -261,8 +289,8 @@ struct GemCard: View {
                 NavigationLink(value: title) {
                     VStack(alignment: .leading, spacing: 5) {
                         if let badge {
-                            Text(badge.uppercased())
-                                .font(.caption2.weight(.heavy))
+                            Text(badge)
+                                .font(.caption.weight(.semibold))
                                 .kerning(0.6)
                                 .foregroundStyle(BijouColor.night)
                                 .padding(.horizontal, 8)
@@ -289,7 +317,7 @@ struct GemCard: View {
                         withAnimation(.snappy) { store.toggleWatchlist(title) }
                     } label: {
                         Label("Later", systemImage: saved ? "bookmark.fill" : "bookmark")
-                            .font(.subheadline.weight(.bold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(saved ? BijouColor.night : Color.white)
                             .padding(.horizontal, 14)
                             .frame(minHeight: 44)
@@ -337,7 +365,7 @@ struct UndoBar: View {
                     Button("Undo") {
                         withAnimation(.snappy) { store.unhide(undo.title) }
                     }
-                    .font(.subheadline.weight(.bold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Velvet.pink)
                     .frame(minWidth: 44, minHeight: 44)
                 }

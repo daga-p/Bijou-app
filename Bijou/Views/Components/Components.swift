@@ -52,7 +52,7 @@ struct Chip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                if selected { Image(systemName: "checkmark").font(.caption.bold()) }
+                if selected { Image(systemName: "checkmark").font(.caption.weight(.semibold)) }
                 Text(label)
             }
             .font(.subheadline.weight(.semibold))
@@ -92,7 +92,7 @@ struct RatingBadge: View {
     var body: some View {
         VStack(spacing: 2) {
             Text(value).font(.headline.monospacedDigit())
-            Text(label).font(.caption2).foregroundStyle(.secondary)
+            Text(label).font(.caption).foregroundStyle(.secondary)
         }
         .frame(minWidth: 64)
         .padding(.vertical, 8)
@@ -122,7 +122,7 @@ struct TitleRow: View {
                 .font(.caption).foregroundStyle(Velvet.muted)
                 PlatformTag(title: title)
                 if trending {
-                    Label("Trending", systemImage: "flame.fill").font(.caption.bold()).foregroundStyle(.orange)
+                    Label("Trending", systemImage: "flame.fill").font(.caption.weight(.semibold)).foregroundStyle(.orange)
                 }
                 ForEach(reasons, id: \.self) { reason in
                     Text(reason).font(.caption).foregroundStyle(BijouColor.blush)

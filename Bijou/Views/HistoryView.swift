@@ -59,7 +59,7 @@ struct HistoryView: View {
                                     }
                                     Text("\(item.source.label)\(item.count > 1 ? " · \(item.count) views" : "")")
                                 }
-                                .font(.caption2).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         .swipeActions { Button("Remove", role: .destructive) { store.removeWatched(item.id) } }
@@ -160,7 +160,7 @@ struct HistoryView: View {
                             }
                             Spacer(minLength: 8)
                             Text(Calendar.current.isDateInToday(episode.airDate) ? "Today" : episode.airDate.formatted(.dateTime.day().month(.abbreviated)))
-                                .font(.subheadline.weight(.bold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Velvet.pink)
                         }
                     }
