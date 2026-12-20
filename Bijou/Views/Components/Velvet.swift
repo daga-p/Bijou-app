@@ -240,7 +240,7 @@ struct QuickActionsMenu: ViewModifier {
         content.contextMenu {
             Button { store.rate(title, .up) } label: { Label("Loved it", systemImage: "hand.thumbsup") }
             Button { store.rate(title, .down) } label: { Label("Seen it, didn't like it", systemImage: "hand.thumbsdown") }
-            Button { store.hide(title) } label: { Label("Not interested (hide)", systemImage: "eye.slash") }
+            Button { store.hide(title) } label: { Label("Not for me (hide)", systemImage: "eye.slash") }
             Button { store.toggleSeen(title) } label: {
                 Label(store.watchedIDs.contains(title.id) ? "Mark as not seen" : "Seen", systemImage: "checkmark")
             }
@@ -405,7 +405,7 @@ struct GemCard: View {
                             .background(Velvet.surface2, in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Not interested")
+                    .accessibilityLabel("Not for me")
                 }
             }
             .frame(minHeight: 138)
@@ -457,7 +457,7 @@ struct SeenUndoBar: View {
     }
 }
 
-/// Confirms "Not interested" and lets the user take it back for a few seconds.
+/// Confirms "Not for me" and lets the user take it back for a few seconds.
 struct UndoBar: View {
     @Environment(AppStore.self) private var store
 
