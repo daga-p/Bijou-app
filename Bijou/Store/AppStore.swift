@@ -309,8 +309,10 @@ final class AppStore {
                 token = try await trakt.refresh(token)
                 connectTrakt(with: token)
             }
-            async let movies = trakt.watched("movies", token: token)
-            async let shows = trakt.watched("shows", token: token)
+            // A fixed copy, so both downloads can read it at the same time.
+            let current = token
+            async let movies = trakt.watched("movies", token: current)
+            async let shows = trakt.watched("shows", token: current)
             let items = try await movies + shows
 
             // Trakt gives TMDB ids, so we fetch posters/genres straight by id.
