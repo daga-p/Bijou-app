@@ -71,7 +71,7 @@ struct TitleDetailView: View {
                     if store.hiddenIDs.contains(title.id) {
                         Button { store.unhide(title) } label: { Label("Show in my picks again", systemImage: "eye") }
                     } else {
-                        Button { store.hide(title) } label: { Label("Not interested (hide)", systemImage: "eye.slash") }
+                        Button { store.hide(title) } label: { Label("Not for me (hide)", systemImage: "eye.slash") }
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")

@@ -206,28 +206,35 @@ struct HomeView: View {
         }
     }
 
-    /// Two actions per pick. Thumbs appear in the bar at the bottom after Seen,
-    /// and everything else is on a long press of the card.
+    /// Four one-tap actions per pick. After Seen or Loved it, the bar at the
+    /// bottom offers both thumbs and Undo.
     private func pickActions(_ title: Title) -> some View {
-        HStack(spacing: 10) {
-            pickButton("Later", icon: "bookmark") { store.toggleWatchlist(title) }
-            pickButton("Seen", icon: "checkmark") { store.markWatched(title) }
+        HStack(alignment: .top) {
+            RoundAction(icon: "bookmark", label: "Later") {
+                tapFeedback()
+                withAnimation(.snappy) { store.toggleWatchlist(title) }
+            }
+            .frame(maxWidth: .infinity)
+            RoundAction(icon: "eye.slash", label: "Not for me") {
+                tapFeedback()
+                withAnimation(.snappy) { store.hide(title) }
+            }
+            .frame(maxWidth: .infinity)
+            RoundAction(icon: "checkmark", label: "Seen") {
+                tapFeedback()
+                withAnimation(.snappy) { store.markWatched(title) }
+            }
+            .frame(maxWidth: .infinity)
+            RoundAction(icon: "hand.thumbsup", label: "Loved it") {
+                tapFeedback()
+                withAnimation(.snappy) { store.rate(title, .up) }
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 
-    private func pickButton(_ label: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            withAnimation(.snappy) { action() }
-        } label: {
-            Label(label, systemImage: icon)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(Velvet.surface2, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
+    @MainActor private func tapFeedback() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
     private var moreSection: some View {
@@ -365,7 +372,7 @@ private struct HeroCard: View {
     }
 }
 
-/// A pick in the list, with Seen and Later right on the row.
+/// A pick in the list, with Seen and thumbs right on the row.
 private struct PickRow: View {
     let rec: Recommendation
 
@@ -397,7 +404,8 @@ private struct PickRow: View {
 
                 HStack(spacing: 8) {
                     SeenPill(title: rec.title)
-                    LaterPill(title: rec.title)
+                    ThumbButton(title: rec.title, rating: .down, circle: 44)
+                    ThumbButton(title: rec.title, rating: .up, circle: 44)
                 }
             }
             .frame(minHeight: 126)

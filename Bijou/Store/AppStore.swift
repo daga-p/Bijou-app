@@ -185,7 +185,7 @@ final class AppStore {
             .replacingOccurrences(of: " Plus", with: "+")
     }
 
-    // MARK: Not interested (hide)
+    // MARK: Not for me (hide)
 
     struct HiddenUndo {
         let title: Title
