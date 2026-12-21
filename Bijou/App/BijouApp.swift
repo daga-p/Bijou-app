@@ -17,6 +17,8 @@ struct BijouApp: App {
         }
         .onChange(of: scenePhase) {
             if scenePhase == .background { scheduleEpisodeCheck() }
+            // Back in front after a few hours: load today's trending titles and picks.
+            if scenePhase == .active { Task { await store.refreshIfStale() } }
         }
         // Wakes up about once a day to look for new episode dates and schedule their alerts.
         .backgroundTask(.appRefresh(EpisodeAlerts.refreshTaskID)) {

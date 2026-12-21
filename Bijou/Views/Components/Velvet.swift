@@ -239,7 +239,11 @@ struct QuickActionsMenu: ViewModifier {
     func body(content: Content) -> some View {
         content.contextMenu {
             Button { store.rate(title, .up) } label: { Label("Loved it", systemImage: "hand.thumbsup") }
-            Button { store.rate(title, .down) } label: { Label("Seen it, didn't like it", systemImage: "hand.thumbsdown") }
+            Button {
+                // Unlike the thumb on a pick, this one says the title was watched.
+                if !store.watchedIDs.contains(title.id) { store.markWatched(title) }
+                if store.rating(for: title.id) != .down { store.rate(title, .down) }
+            } label: { Label("Seen it, didn't like it", systemImage: "hand.thumbsdown") }
             Button { store.hide(title) } label: { Label("Not for me (hide)", systemImage: "eye.slash") }
             Button { store.toggleSeen(title) } label: {
                 Label(store.watchedIDs.contains(title.id) ? "Mark as not seen" : "Seen", systemImage: "checkmark")

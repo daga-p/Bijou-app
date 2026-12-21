@@ -43,13 +43,15 @@ struct TMDBClient {
         return page.results.compactMap { $0.toTitle(defaultType: id.type) }
     }
 
-    func discover(_ type: MediaType, genreIDs: Set<Int>, serviceIDs: Set<Int>, region: String) async throws -> [Title] {
+    func discover(_ type: MediaType, genreIDs: Set<Int>, excludedGenreIDs: Set<Int> = [],
+                  serviceIDs: Set<Int>, region: String) async throws -> [Title] {
         var query: [String: String] = [
             "sort_by": "popularity.desc",
             "vote_count.gte": type == .movie ? "300" : "150",
             "include_adult": "false",
         ]
         if !genreIDs.isEmpty { query["with_genres"] = genreIDs.map(String.init).joined(separator: "|") }
+        if !excludedGenreIDs.isEmpty { query["without_genres"] = excludedGenreIDs.sorted().map(String.init).joined(separator: ",") }
         if !serviceIDs.isEmpty {
             query["with_watch_providers"] = serviceIDs.map(String.init).joined(separator: "|")
             query["watch_region"] = region
@@ -71,6 +73,8 @@ struct TMDBClient {
         var serviceIDs: Set<Int> = []
         var region = "US"
         var sortByRating = false
+        /// Two-letter language code, such as "ja" for anime.
+        var originalLanguage: String? = nil
         var page = 1
     }
 
@@ -88,6 +92,7 @@ struct TMDBClient {
         if let min = filter.minRuntime { query["with_runtime.gte"] = String(min) }
         if let max = filter.maxRuntime { query["with_runtime.lte"] = String(max) }
         if let rating = filter.minRating { query["vote_average.gte"] = String(rating) }
+        if let language = filter.originalLanguage { query["with_original_language"] = language }
         let dateKey = type == .movie ? "primary_release_date" : "first_air_date"
         if let year = filter.minYear { query["\(dateKey).gte"] = "\(year)-01-01" }
         if let year = filter.maxYear { query["\(dateKey).lte"] = "\(year)-12-31" }
@@ -128,28 +133,35 @@ struct TMDBClient {
             .map { $0 }
     }
 
+    /// What people watch this week: the first two pages, about forty titles.
     func trending() async throws -> [Title] {
-        let page: Page<MediaDTO> = try await get("trending/all/week")
-        return page.results.compactMap { $0.toTitle() }
+        let first: Page<MediaDTO> = try await get("trending/all/week")
+        // The second page is a bonus: without it the list is only shorter.
+        let second: Page<MediaDTO>? = try? await get("trending/all/week", ["page": "2"])
+        return (first.results + (second?.results ?? [])).compactMap { $0.toTitle() }
     }
 
-    /// New releases (last 75 days) that audiences rate 7 or higher.
-    func newAndAcclaimed() async throws -> [Title] {
+    /// Recent releases that audiences rate 7 or higher, and that enough people have
+    /// rated for the score to mean something.
+    func newAndAcclaimed(days: Int = 120, excludedGenreIDs: Set<Int> = []) async throws -> [Title] {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
         let today = Date.now
-        let from = Calendar.current.date(byAdding: .day, value: -75, to: today) ?? today
+        let from = Calendar.current.date(byAdding: .day, value: -days, to: today) ?? today
         var all: [Title] = []
         for type in [MediaType.movie, .tv] {
             let dateKey = type == .movie ? "primary_release_date" : "first_air_date"
-            let query: [String: String] = [
+            var query: [String: String] = [
                 "sort_by": "popularity.desc",
                 "vote_average.gte": "7",
-                "vote_count.gte": type == .movie ? "80" : "40",
+                "vote_count.gte": type == .movie ? "200" : "80",
                 "include_adult": "false",
                 "\(dateKey).gte": formatter.string(from: from),
                 "\(dateKey).lte": formatter.string(from: today),
             ]
+            if !excludedGenreIDs.isEmpty {
+                query["without_genres"] = excludedGenreIDs.sorted().map(String.init).joined(separator: ",")
+            }
             let page: Page<MediaDTO> = try await get("discover/\(type.rawValue)", query)
             all += page.results.compactMap { $0.toTitle(defaultType: type) }
         }
@@ -215,6 +227,7 @@ struct MediaDTO: Decodable {
     let voteAverage: Double?
     let voteCount: Int?
     let popularity: Double?
+    let originalLanguage: String?
 
     func toTitle(defaultType: MediaType? = nil) -> Title? {
         let type: MediaType
@@ -237,7 +250,8 @@ struct MediaDTO: Decodable {
             genreIDs: genreIds ?? [],
             voteAverage: voteAverage ?? 0,
             voteCount: voteCount ?? 0,
-            popularity: popularity ?? 0
+            popularity: popularity ?? 0,
+            originalLanguage: originalLanguage
         )
     }
 }
@@ -296,7 +310,7 @@ private struct DetailDTO: Decodable {
     enum CodingKeys: String, CodingKey {
         case id, title, name, overview, posterPath, backdropPath, releaseDate, firstAirDate
         case genres, voteAverage, voteCount, popularity, runtime, episodeRunTime, numberOfSeasons
-        case imdbId, externalIds, credits, reviews
+        case imdbId, externalIds, credits, reviews, originalLanguage
         case watchProviders = "watch/providers"
     }
 
@@ -312,6 +326,7 @@ private struct DetailDTO: Decodable {
     let voteAverage: Double?
     let voteCount: Int?
     let popularity: Double?
+    let originalLanguage: String?
     let runtime: Int?
     let episodeRunTime: [Int]?
     let numberOfSeasons: Int?
@@ -328,7 +343,8 @@ private struct DetailDTO: Decodable {
             overview: overview ?? "", posterPath: posterPath, backdropPath: backdropPath,
             year: date.count >= 4 ? String(date.prefix(4)) : nil,
             genreIDs: genres?.map(\.id) ?? [], voteAverage: voteAverage ?? 0,
-            voteCount: voteCount ?? 0, popularity: popularity ?? 0
+            voteCount: voteCount ?? 0, popularity: popularity ?? 0,
+            originalLanguage: originalLanguage
         )
         let mapProviders: ([Provider]?) -> [WatchProvider] = { list in
             (list ?? []).map { WatchProvider(id: $0.providerId, name: $0.providerName, logoPath: $0.logoPath) }
