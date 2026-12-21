@@ -46,6 +46,48 @@ final class RecommendationEngineTests: XCTestCase {
         XCTAssertEqual(ranked[0].reasons.first, "Because you liked X")
     }
 
+    func testAnimationAnimeAndChildrensTitlesStayOutUnlessChosen() {
+        var profile = UserProfile()
+        profile.favoriteGenreKeys = ["drama"]
+        let drama = title(1)
+        let cartoon = title(2, genres: [16, 35])
+        let family = title(3, genres: [10751, 12])
+        var anime = title(4, genres: [16, 18])
+        anime.originalLanguage = "ja"
+        let candidates = [drama, cartoon, family, anime].map { Candidate(title: $0, signal: .trending) }
+        let engine = RecommendationEngine()
+        XCTAssertEqual(engine.rank(candidates, profile: profile, excluding: []).map(\.title.tmdbID), [1])
+
+        profile.favoriteGenreKeys = ["drama", "animation"]
+        XCTAssertEqual(Set(engine.rank(candidates, profile: profile, excluding: []).map(\.title.tmdbID)), [1, 2])
+        profile.favoriteGenreKeys = ["drama", "anime", "family"]
+        XCTAssertEqual(Set(engine.rank(candidates, profile: profile, excluding: []).map(\.title.tmdbID)), [1, 3, 4])
+
+        // A thumbs up on a cartoon opens animation up without the quiz.
+        profile.favoriteGenreKeys = ["drama"]
+        let loved = WatchedItem(title: cartoon, source: .manual, lastWatched: nil, count: 1, rating: .up)
+        XCTAssertTrue(TasteFilter(profile: profile, watched: [loved]).allows(title(9, genres: [16])))
+    }
+
+    func testRepeatedDislikesPushAGenreDown() {
+        let horror = title(1, rating: 7.6, genres: [27]), drama = title(2, rating: 7.5, genres: [18])
+        let candidates = [Candidate(title: horror, signal: .trending), Candidate(title: drama, signal: .trending)]
+        let engine = RecommendationEngine()
+        XCTAssertEqual(engine.rank(candidates, profile: UserProfile(), excluding: []).first?.title.tmdbID, 1)
+        let disliked = [title(7, genres: [27]), title(8, genres: [27])]
+        XCTAssertEqual(engine.rank(candidates, profile: UserProfile(), excluding: [], disliked: disliked).first?.title.tmdbID, 2)
+    }
+
+    func testTrendingOutsideChosenGenresRanksBelowAMatch() {
+        var profile = UserProfile()
+        profile.favoriteGenreKeys = ["drama"]
+        let offTaste = title(1, rating: 7.9, genres: [27]), match = title(2, rating: 7.0, genres: [18])
+        let ranked = RecommendationEngine().rank(
+            [Candidate(title: offTaste, signal: .trending), Candidate(title: match, signal: .trending)],
+            profile: profile, excluding: [])
+        XCTAssertEqual(ranked.first?.title.tmdbID, 2)
+    }
+
     func testLowRatedTitleDropsBelowWellRated() {
         let profile = UserProfile()
         let good = title(1, rating: 8.4), bad = title(2, rating: 4.0)
@@ -107,6 +149,33 @@ final class TraktDecodingTests: XCTestCase {
     }
 
     @MainActor
+    @MainActor
+    func testThumbsDownOnAPickOnlyRemovesIt() {
+        let store = AppStore(tmdb: nil, omdb: nil, trakt: nil)
+        store.watched = []
+        store.hidden = []
+        let title = Title(type: .movie, tmdbID: 424242, name: "Some Pick", overview: "", posterPath: nil, backdropPath: nil,
+                          year: "2024", genreIDs: [18], voteAverage: 7, voteCount: 500, popularity: 10)
+        store.trending = [title]
+        store.rate(title, .down)
+        XCTAssertFalse(store.watchedIDs.contains(title.id))
+        XCTAssertTrue(store.hiddenIDs.contains(title.id))
+        XCTAssertTrue(store.trending.isEmpty)
+        XCTAssertEqual(store.rating(for: title.id), .down)
+        // The same thumb again brings it back.
+        store.rate(title, .down)
+        XCTAssertFalse(store.hiddenIDs.contains(title.id))
+        XCTAssertNil(store.rating(for: title.id))
+        // On a title that is in the history, thumbs down stays a rating.
+        store.markWatched(title)
+        store.rate(title, .down)
+        XCTAssertTrue(store.watchedIDs.contains(title.id))
+        XCTAssertEqual(store.rating(for: title.id), .down)
+        store.removeWatched(title.id)
+        store.trending = []
+        store.save()
+    }
+
     func testPlatformNamesAreShortened() {
         XCTAssertEqual(AppStore.shortPlatformName("Amazon Prime Video"), "Prime Video")
         XCTAssertEqual(AppStore.shortPlatformName("Disney Plus"), "Disney+")
@@ -252,6 +321,34 @@ final class PrismTests: XCTestCase {
         let second = PrismEngine.pick(from: candidates, choice: choice, profile: UserProfile(), personal: [],
                                       later: [], excluding: [candidates[7].id], shown: Set(first.map(\.id)))
         XCTAssertEqual(second.map(\.title.tmdbID), [4, 3, 2])
+    }
+
+    func testFeelSomethingPutsRomanticComediesFirst() {
+        let romCom = makeTitle(1, rating: 7.0, genres: [35, 10749])
+        let drama = makeTitle(2, rating: 8.4, genres: [18])
+        let thriller = makeTitle(3, rating: 8.8, genres: [10749, 53])
+        let gems = PrismEngine.pick(from: [drama, thriller, romCom], choice: PrismChoice(mood: .moving, time: .twoHours),
+                                    profile: UserProfile(), personal: [], later: [], excluding: [])
+        XCTAssertEqual(gems.map(\.title.tmdbID), [1, 2])
+        XCTAssertTrue(Mood.moving.fits(romCom))
+        XCTAssertFalse(Mood.moving.fits(drama))
+    }
+
+    func testNoMoodOffersChildrensTitlesByDefault() {
+        let kids = makeTitle(1, rating: 8.9, genres: [35, 10751, 16])
+        let comedy = makeTitle(2, rating: 7.0, genres: [35])
+        for mood in [Mood.light, .cosy] {
+            let gems = PrismEngine.pick(from: [kids, comedy], choice: PrismChoice(mood: mood, time: .twoHours),
+                                        profile: UserProfile(), personal: [], later: [], excluding: [])
+            XCTAssertEqual(gems.map(\.title.tmdbID), [2])
+        }
+        for mood in Mood.allCases {
+            for type in [MediaType.movie, .tv] {
+                XCTAssertFalse(mood.genreIDs(for: type).isEmpty)
+                XCTAssertTrue(mood.genreIDs(for: type).isDisjoint(with: [16, 10751, 10762]))
+                XCTAssertTrue(mood.genreIDs(for: type).isDisjoint(with: mood.excludedGenreIDs(for: type)))
+            }
+        }
     }
 
     func testLaterListWins() {

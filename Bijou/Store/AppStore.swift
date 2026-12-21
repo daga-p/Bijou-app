@@ -33,6 +33,8 @@ final class AppStore {
     var pendingDuetInvite: String?
     var isLoading = false
     var lastError: String?
+    /// When the home lists were last loaded, so a long-open app can reload them.
+    private(set) var lastRefresh: Date?
 
     /// Trakt sign-in, kept in the Keychain.
     private(set) var traktToken: TraktToken?
@@ -58,6 +60,11 @@ final class AppStore {
     var hiddenIDs: Set<TitleID> { Set(hidden.map(\.id)) }
     /// Everything a new suggestion must not repeat: seen and hidden titles.
     var seenOrHiddenIDs: Set<TitleID> { watchedIDs.union(hiddenIDs) }
+    /// Keeps animation, anime and children's titles out unless the user asked for them.
+    var taste: TasteFilter { TasteFilter(profile: profile, watched: watched) }
+    /// Titles the user turned down: thumbs down on something seen, or hidden picks.
+    var dislikedTitles: [Title] { watched.filter { $0.rating == .down }.map(\.title) + hidden }
+    var lovedTitles: [Title] { profile.favoriteTitles + watched.filter { $0.rating == .up }.map(\.title) }
 
     // MARK: Profile & history
 
@@ -228,13 +235,24 @@ final class AppStore {
 
     // MARK: Quick actions (seen, thumbs, later)
 
-    func rating(for id: TitleID) -> Rating? { watched.first { $0.id == id }?.rating }
+    /// A hidden title shows as thumbs down: for a pick the two mean the same.
+    func rating(for id: TitleID) -> Rating? {
+        if let item = watched.first(where: { $0.id == id }) { return item.rating }
+        return hiddenIDs.contains(id) ? .down : nil
+    }
 
-    /// One tap: a thumb also marks the title as seen. Tapping the same thumb again clears it.
+    /// One tap. Thumbs up also marks the title as seen. Thumbs down on a title that is
+    /// not in the history only removes it, like "Not for me", and does not count it as seen.
+    /// Tapping the same thumb again clears it.
     func rate(_ title: Title, _ rating: Rating) {
         if let i = watched.firstIndex(where: { $0.id == title.id }) {
             watched[i].rating = watched[i].rating == rating ? nil : rating
+        } else if rating == .down {
+            if hiddenIDs.contains(title.id) { unhide(title) } else { hide(title) }
+            return
         } else {
+            hidden.removeAll { $0.id == title.id }
+            if lastHidden?.title.id == title.id { lastHidden = nil }
             rememberForUndo(title)
             watched.append(WatchedItem(title: title, source: .manual, lastWatched: .now, count: 1, rating: rating))
         }
@@ -399,6 +417,13 @@ final class AppStore {
 
     // MARK: Recommendations
 
+    /// Reloads the home lists when they are more than three hours old. Called when the app comes to the front.
+    func refreshIfStale() async {
+        guard profile.onboarded, !isLoading else { return }
+        if let last = lastRefresh, Date.now.timeIntervalSince(last) < 3 * 3600 { return }
+        await refresh()
+    }
+
     func refresh() async {
         guard let tmdb else { lastError = APIError.missingKey("TMDB_READ_TOKEN").errorDescription; return }
         isLoading = true
@@ -406,11 +431,14 @@ final class AppStore {
         lastError = nil
 
         let profile = self.profile
+        let taste = self.taste
+        let blocked = taste.excludedGenreIDs
         // Seeds: favourites first, then the most-watched and most recent history.
         // Thumbs-up titles count like favourites; thumbs-down titles never seed picks.
         let lovedSeeds = watched.filter { $0.rating == .up }.map(\.title)
         let historySeeds = watched
-            .filter { $0.rating != .down }
+            // History can hold what someone else on the account watched (children's shows): don't build on it.
+            .filter { $0.rating != .down && taste.allows($0.title) }
             .sorted { ($0.count, $0.lastWatched ?? .distantPast) > ($1.count, $1.lastWatched ?? .distantPast) }
             .prefix(6)
             .map(\.title)
@@ -419,7 +447,7 @@ final class AppStore {
             uniqueSeeds.append(title)
         }
         let seeds = Array(uniqueSeeds.prefix(10))
-        async let freshReleases = tmdb.newAndAcclaimed()
+        async let freshReleases = tmdb.newAndAcclaimed(excludedGenreIDs: blocked)
 
         let candidates: [Candidate] = await withTaskGroup(of: [Candidate].self) { group in
             for seed in seeds {
@@ -435,10 +463,23 @@ final class AppStore {
             for type in [MediaType.movie, .tv] {
                 let genres = profile.likedGenreIDs(for: type)
                 group.addTask {
-                    let titles = (try? await tmdb.discover(type, genreIDs: genres, serviceIDs: profile.serviceIDs, region: profile.region)) ?? []
+                    let titles = (try? await tmdb.discover(type, genreIDs: genres, excludedGenreIDs: blocked,
+                                                           serviceIDs: profile.serviceIDs, region: profile.region)) ?? []
                     return titles.map { title in
                         let name = title.genreIDs.lazy.compactMap { genres.contains($0) ? GenreOption.named(forID: $0, type: type) : nil }.first
                         return Candidate(title: title, signal: .genre(name ?? "your genres"))
+                    }
+                }
+            }
+            if profile.favoriteGenreKeys.contains("anime") {
+                for type in [MediaType.movie, .tv] {
+                    group.addTask {
+                        var filter = TMDBClient.DiscoverFilter()
+                        filter.genreIDs = [TasteFilter.animationID]
+                        filter.originalLanguage = "ja"
+                        filter.minRating = 7
+                        filter.region = profile.region
+                        return ((try? await tmdb.discover(type, filter: filter)) ?? []).map { Candidate(title: $0, signal: .genre("Anime")) }
                     }
                 }
             }
@@ -450,12 +491,31 @@ final class AppStore {
             return all
         }
 
-        let hiddenIDs = self.hiddenIDs
-        trending = candidates.filter { $0.signal == .trending && !hiddenIDs.contains($0.title.id) }.map(\.title)
-        acclaimed = ((try? await freshReleases) ?? []).filter { !seenOrHiddenIDs.contains($0.id) }
-        let exclude = seenOrHiddenIDs.union(profile.favoriteTitles.map(\.id)).union(watchlist.map(\.id))
-        recommendations = engine.rank(candidates, profile: profile, excluding: exclude)
-        if candidates.isEmpty { lastError = "Couldn't load suggestions. Check your connection and try again." }
+        let skip = seenOrHiddenIDs
+        // Buzz the user can act on: nothing seen or hidden, nothing outside their taste,
+        // and nothing audiences already rate as poor.
+        let buzzing = candidates.filter { $0.signal == .trending }.map(\.title).filter { title in
+            !skip.contains(title.id) && taste.allows(title) && !(title.voteCount >= 50 && title.voteAverage < 6)
+        }
+        // A failed request keeps the old row instead of emptying it.
+        if !buzzing.isEmpty || trending.isEmpty { trending = buzzing }
+        var fresh = ((try? await freshReleases) ?? []).filter { !skip.contains($0.id) && taste.allows($0) }
+        if fresh.count < 8 {
+            // A quiet few months: look back over the whole year rather than show an empty row.
+            let older = ((try? await tmdb.newAndAcclaimed(days: 365, excludedGenreIDs: blocked)) ?? [])
+                .filter { !skip.contains($0.id) && taste.allows($0) }
+            let have = Set(fresh.map(\.id))
+            fresh += older.filter { !have.contains($0.id) }
+        }
+        if !fresh.isEmpty || acclaimed.isEmpty { acclaimed = fresh }
+        let exclude = skip.union(profile.favoriteTitles.map(\.id)).union(watchlist.map(\.id))
+        recommendations = engine.rank(candidates, profile: profile, excluding: exclude, taste: taste,
+                                      disliked: dislikedTitles, loved: lovedTitles)
+        if candidates.isEmpty {
+            lastError = "Couldn't load suggestions. Check your connection and try again."
+        } else {
+            lastRefresh = .now
+        }
         if filtersToMyServices {
             // Settings: keep only what streams on the user's services. Checks the best 80 picks.
             let top = Array(recommendations.prefix(80))
@@ -463,6 +523,22 @@ final class AppStore {
             recommendations = top.filter { isOnMyServices($0.title) }
             trending = trending.filter(isOnMyServices)
             acclaimed = acclaimed.filter(isOnMyServices)
+            if trending.count < 10 {
+                // Few of this week's hits stream on the user's services: fill the row with
+                // what is most popular on those services right now.
+                var extra: [Title] = []
+                for type in [MediaType.movie, .tv] {
+                    extra += (try? await tmdb.discover(type, genreIDs: [], excludedGenreIDs: blocked,
+                                                       serviceIDs: profile.serviceIDs, region: profile.region)) ?? []
+                }
+                let have = Set(trending.map(\.id))
+                let room = 20 - trending.count
+                let fill = extra
+                    .filter { !have.contains($0.id) && !skip.contains($0.id) && taste.allows($0) }
+                    .sorted { $0.popularity > $1.popularity }
+                    .prefix(room)
+                trending.append(contentsOf: fill)
+            }
         }
         await refreshUpcoming()
     }

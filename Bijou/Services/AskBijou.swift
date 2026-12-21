@@ -231,6 +231,12 @@ extension AppStore {
             checkProviders = !services.isEmpty
         }
 
+        // Animation and children's titles stay out unless the request asks for them
+        // by genre, by a title to match or by a person.
+        let named = query.similarTo != nil || query.person != nil
+            || query.genreKeys.contains("animation") || query.genreKeys.contains("family")
+        let askTaste: TasteFilter = named ? .open : taste
+
         if candidates.isEmpty {
             candidates = await withTaskGroup(of: [Title].self) { group in
                 for type in types {
@@ -239,6 +245,7 @@ extension AppStore {
                             var filter = TMDBClient.DiscoverFilter()
                             filter.genreIDs = Set(GenreOption.all.filter { query.genreKeys.contains($0.id) }
                                 .compactMap { type == .movie ? $0.movieID : $0.tvID })
+                            filter.excludedGenreIDs = askTaste.excludedGenreIDs
                             filter.maxRuntime = query.maxRuntime
                             filter.minYear = query.minYear
                             filter.maxYear = query.maxYear
@@ -282,7 +289,7 @@ extension AppStore {
         let personal = Dictionary(recommendations.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var unique = Set<TitleID>()
         var ranked: [Recommendation] = candidates.compactMap { title in
-            guard !skip.contains(title.id), unique.insert(title.id).inserted else { return nil }
+            guard !skip.contains(title.id), askTaste.allows(title), unique.insert(title.id).inserted else { return nil }
             var score = RecommendationEngine.score(title: title, signals: [], likedGenres: profile.likedGenreIDs(for: title.type))
             if let rec = personal[title.id] { score += 2 + rec.score * 0.3 }
             return Recommendation(title: title, score: score, reasons: [reason], isTrending: false)

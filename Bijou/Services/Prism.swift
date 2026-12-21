@@ -33,34 +33,72 @@ enum Mood: String, CaseIterable, Codable, Identifiable {
         }
     }
 
-    /// TMDB genre ids that fit the mood (any of them).
-    func genreIDs(for type: MediaType) -> Set<Int> {
+    /// How well each TMDB genre fits the mood. Positive genres are searched for and
+    /// lift a title, negative ones pull it down. The mix decides the order, so a
+    /// romantic comedy beats a plain drama for "Feel something".
+    func genreWeights(for type: MediaType) -> [Int: Double] {
         switch (self, type) {
-        case (.light, _): [35]
-        case (.tense, .movie): [53, 80]
-        case (.tense, .tv): [80, 9648]
-        case (.moving, .movie): [18, 10749]
-        case (.moving, .tv): [18]
-        case (.mindBending, .movie): [878, 9648]
-        case (.mindBending, .tv): [10765, 9648]
-        case (.adventure, .movie): [12, 28, 14]
-        case (.adventure, .tv): [10759]
-        case (.cosy, .movie): [10751, 16, 10749]
-        case (.cosy, .tv): [10751, 16, 35]
-        case (.dark, .movie): [27, 9648]
-        case (.dark, .tv): [9648, 80]
-        case (.real, .movie): [99, 36]
-        case (.real, .tv): [99]
+        // Funny first. A comedy that is also a drama or an action film is less of a laugh.
+        case (.light, .movie): [35: 2, 10749: 0.5, 18: -1, 28: -0.5, 80: -0.5]
+        case (.light, .tv): [35: 2, 18: -1, 10759: -0.5]
+        // Thrillers. Series have no thriller genre, so crime and mystery stand in.
+        case (.tense, .movie): [53: 2, 80: 0.5, 9648: 0.5, 28: 0.5]
+        case (.tense, .tv): [9648: 1.5, 80: 1.5, 18: 0.5, 10759: 0.5]
+        // Romance and warmth: romantic comedies, love stories, then heartfelt drama.
+        case (.moving, .movie): [10749: 2.5, 35: 1, 18: 0.5]
+        case (.moving, .tv): [18: 1.5, 35: 1]
+        // Puzzles and ideas rather than explosions.
+        case (.mindBending, .movie): [878: 1.5, 9648: 1.5, 53: 0.5, 28: -0.75, 12: -0.5]
+        case (.mindBending, .tv): [10765: 1.5, 9648: 1.5, 18: 0.5, 10759: -0.5]
+        case (.adventure, .movie): [12: 2, 14: 1, 28: 0.5, 878: 0.5]
+        case (.adventure, .tv): [10759: 2, 10765: 1]
+        // Comfort viewing: easy comedies and gentle romance.
+        case (.cosy, .movie): [35: 1.5, 10749: 1.5]
+        case (.cosy, .tv): [35: 2, 18: 0.5]
+        case (.dark, .movie): [27: 2, 9648: 1, 53: 1]
+        case (.dark, .tv): [9648: 2, 10765: 1, 80: 0.5, 18: 0.5]
+        case (.real, .movie): [99: 2, 36: 1.5, 18: 0.5]
+        case (.real, .tv): [99: 2]
         }
+    }
+
+    /// TMDB genre ids to search for (any of them): the ones that define the mood.
+    func genreIDs(for type: MediaType) -> Set<Int> {
+        Set(genreWeights(for: type).filter { $0.value >= 1.5 }.keys)
     }
 
     /// Genres that would spoil the mood.
     func excludedGenreIDs(for type: MediaType) -> Set<Int> {
-        switch self {
-        case .light, .cosy: type == .movie ? [27, 53, 10752] : [80, 10768]
-        case .real: []
-        default: [99]
+        switch (self, type) {
+        case (.light, .movie): [27, 53, 10752, 99, 36]
+        case (.light, .tv): [80, 9648, 10768, 99, 10763, 10764, 10767]
+        case (.tense, .movie): [35, 10749, 10402, 99]
+        case (.tense, .tv): [35, 99, 10763, 10764, 10766, 10767]
+        case (.moving, .movie): [27, 53, 28, 878, 80, 10752, 99]
+        case (.moving, .tv): [80, 9648, 10759, 10765, 10768, 99, 10763, 10764, 10767]
+        case (.mindBending, .movie): [35, 10749, 99, 10402]
+        case (.mindBending, .tv): [35, 99, 10763, 10764, 10766, 10767]
+        case (.adventure, .movie): [27, 99]
+        case (.adventure, .tv): [99, 10763, 10764, 10766, 10767]
+        case (.cosy, .movie): [27, 53, 80, 28, 878, 10752, 9648, 99]
+        case (.cosy, .tv): [80, 9648, 10759, 10765, 10768, 99, 10763, 10764, 10767]
+        case (.dark, .movie): [35, 10749, 12, 99, 10402]
+        case (.dark, .tv): [35, 99, 10763, 10764, 10766, 10767]
+        case (.real, .movie): [14, 878, 27]
+        case (.real, .tv): [10764, 10767]
         }
+    }
+
+    /// True when a title belongs in this mood at all.
+    func fits(_ title: Title) -> Bool {
+        !genreIDs(for: title.type).isDisjoint(with: title.genreIDs)
+            && excludedGenreIDs(for: title.type).isDisjoint(with: title.genreIDs)
+    }
+
+    /// Mood fit of one title, from its genre mix.
+    func fit(_ title: Title) -> Double {
+        let weights = genreWeights(for: title.type)
+        return max(-2, min(title.genreIDs.reduce(0) { $0 + (weights[$1] ?? 0) }, 4))
     }
 }
 
@@ -126,12 +164,20 @@ enum PrismEngine {
     /// Pure, so "Shuffle" is just the same call with more titles in `shown`.
     static func pick(from candidates: [Title], choice: PrismChoice, profile: UserProfile,
                      personal: [Recommendation], later: Set<TitleID>, excluding: Set<TitleID>,
-                     shown: Set<TitleID> = [], count: Int = 3) -> [Gem] {
+                     shown: Set<TitleID> = [], count: Int = 3, taste: TasteFilter? = nil,
+                     disliked: [Title] = [], loved: [Title] = []) -> [Gem] {
+        let taste = taste ?? TasteFilter(profile: profile)
+        let avoided = RecommendationEngine.avoidedGenres(disliked: disliked, loved: loved)
         let personalByID = Dictionary(personal.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var seen = Set<TitleID>()
         let ranked: [(title: Title, score: Double, reason: String)] = candidates.compactMap { title in
-            guard !excluding.contains(title.id), !shown.contains(title.id), seen.insert(title.id).inserted else { return nil }
-            var score = RecommendationEngine.score(title: title, signals: [], likedGenres: profile.likedGenreIDs(for: title.type))
+            guard !excluding.contains(title.id), !shown.contains(title.id), taste.allows(title),
+                  choice.mood.excludedGenreIDs(for: title.type).isDisjoint(with: title.genreIDs),
+                  seen.insert(title.id).inserted else { return nil }
+            var score = RecommendationEngine.score(title: title, signals: [], likedGenres: profile.likedGenreIDs(for: title.type),
+                                                   avoidedGenres: avoided[title.type] ?? [:])
+            // The mood the user just chose counts for more than their general taste.
+            score += choice.mood.fit(title) * 1.5
             var reason = "Fits \"\(choice.mood.label)\""
             if let rec = personalByID[title.id] {
                 score += 2 + rec.score * 0.4
@@ -156,14 +202,15 @@ extension AppStore {
     func prismCandidates(for choice: PrismChoice) async -> [Title] {
         guard let tmdb else { return [] }
         let profile = self.profile
+        let blocked = taste.excludedGenreIDs
         func load(services: Set<Int>) async -> [Title] {
             await withTaskGroup(of: [Title].self) { group in
                 for type in choice.time.types {
-                    for page in 1...2 {
+                    for page in 1...3 {
                         group.addTask {
                             var filter = TMDBClient.DiscoverFilter()
                             filter.genreIDs = choice.mood.genreIDs(for: type)
-                            filter.excludedGenreIDs = choice.mood.excludedGenreIDs(for: type)
+                            filter.excludedGenreIDs = choice.mood.excludedGenreIDs(for: type).union(blocked)
                             filter.minRuntime = choice.time.minRuntime(for: type)
                             filter.maxRuntime = choice.time.maxRuntime(for: type)
                             filter.minRating = 6.5
@@ -185,9 +232,7 @@ extension AppStore {
             found += await load(services: [])
         }
         // Later-list titles that fit the mood are the best candidates of all.
-        let fitting = watchlist.filter { title in
-            choice.time.types.contains(title.type) && !choice.mood.genreIDs(for: title.type).isDisjoint(with: title.genreIDs)
-        }
+        let fitting = watchlist.filter { choice.time.types.contains($0.type) && choice.mood.fits($0) }
         if filtersToMyServices {
             await loadProviders(for: fitting)
             return fitting.filter(isOnMyServices) + found
@@ -197,6 +242,7 @@ extension AppStore {
 
     func prismGems(from candidates: [Title], choice: PrismChoice, shown: Set<TitleID>) -> [Gem] {
         PrismEngine.pick(from: candidates, choice: choice, profile: profile, personal: recommendations,
-                         later: Set(watchlist.map(\.id)), excluding: seenOrHiddenIDs, shown: shown)
+                         later: Set(watchlist.map(\.id)), excluding: seenOrHiddenIDs, shown: shown,
+                         taste: taste, disliked: dislikedTitles, loved: lovedTitles)
     }
 }

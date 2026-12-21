@@ -159,14 +159,18 @@ private struct RateStep: View {
     private func loadSuggestions() async {
         guard suggestions.isEmpty, let tmdb = store.tmdb else { return }
         let profile = store.profile
-        let movies = (try? await tmdb.discover(.movie, genreIDs: profile.likedGenreIDs(for: .movie), serviceIDs: [], region: profile.region)) ?? []
-        let series = (try? await tmdb.discover(.tv, genreIDs: profile.likedGenreIDs(for: .tv), serviceIDs: [], region: profile.region)) ?? []
+        let taste = TasteFilter(profile: profile)
+        let blocked = taste.excludedGenreIDs
+        let movies = ((try? await tmdb.discover(.movie, genreIDs: profile.likedGenreIDs(for: .movie), excludedGenreIDs: blocked,
+                                                serviceIDs: [], region: profile.region)) ?? []).filter(taste.allows)
+        let series = ((try? await tmdb.discover(.tv, genreIDs: profile.likedGenreIDs(for: .tv), excludedGenreIDs: blocked,
+                                                serviceIDs: [], region: profile.region)) ?? []).filter(taste.allows)
         var mixed: [Title] = []
         for index in 0..<max(movies.count, series.count) {
             if index < series.count { mixed.append(series[index]) }
             if index < movies.count { mixed.append(movies[index]) }
         }
-        if mixed.isEmpty { mixed = (try? await tmdb.trending()) ?? [] }
+        if mixed.isEmpty { mixed = ((try? await tmdb.trending()) ?? []).filter(taste.allows) }
         suggestions = Array(mixed.prefix(30))
     }
 }

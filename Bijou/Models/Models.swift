@@ -24,8 +24,15 @@ struct Title: Identifiable, Hashable, Codable {
     let voteAverage: Double
     let voteCount: Int
     let popularity: Double
+    /// TMDB's two-letter language code ("ja"). Missing on titles saved by older versions.
+    var originalLanguage: String? = nil
 
     var id: TitleID { TitleID(type: type, id: tmdbID) }
+
+    var isAnimation: Bool { genreIDs.contains(TasteFilter.animationID) }
+    /// TMDB has no anime genre: anime is animation made in Japanese.
+    var isAnime: Bool { isAnimation && originalLanguage == "ja" }
+    var isForChildren: Bool { genreIDs.contains(TasteFilter.familyID) || genreIDs.contains(TasteFilter.kidsID) }
 
     func posterURL(width: Int = 342) -> URL? {
         posterPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w\(width)\($0)") }
@@ -59,6 +66,8 @@ struct GenreOption: Identifiable, Hashable {
         .init(id: "action", name: "Action", movieID: 28, tvID: 10759),
         .init(id: "adventure", name: "Adventure", movieID: 12, tvID: 10759),
         .init(id: "animation", name: "Animation", movieID: 16, tvID: 16),
+        // Anime has no genre id of its own on TMDB; `TasteFilter` handles it.
+        .init(id: "anime", name: "Anime", movieID: nil, tvID: nil),
         .init(id: "comedy", name: "Comedy", movieID: 35, tvID: 35),
         .init(id: "crime", name: "Crime", movieID: 80, tvID: 80),
         .init(id: "documentary", name: "Documentary", movieID: 99, tvID: 99),
