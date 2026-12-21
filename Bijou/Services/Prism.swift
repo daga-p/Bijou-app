@@ -89,6 +89,21 @@ enum Mood: String, CaseIterable, Codable, Identifiable {
         }
     }
 
+    /// TMDB themes (keyword ids) that define the mood, searched alongside the genres.
+    /// Ids checked on themoviedb.org in December 2026.
+    var keywordIDs: Set<Int> {
+        switch self {
+        case .light: [193171, 8201, 7312]                       // sitcom, satire, road trip
+        case .tense: [12565, 10051, 10714, 10349, 275311]       // psychological thriller, heist, serial killer, survival, plot twist
+        case .moving: [389245, 9673, 156924, 319357, 383896]    // romantic comedy, love, tearjerker, heartwarming, feel good
+        case .mindBending: [362567, 4379, 275311, 4565]         // mind-bending, time travel, plot twist, dystopia
+        case .adventure: [207372, 6956, 10349, 9715]            // quest, treasure hunt, survival, superhero
+        case .cosy: [383896, 319357, 6054, 207317, 10683]       // feel good, heartwarming, friendship, christmas, coming of age
+        case .dark: [6152, 3358, 10714, 277551]                 // supernatural, haunted house, serial killer, slow burn
+        case .real: [9672, 33722]                               // based on true story, true crime
+        }
+    }
+
     /// True when a title belongs in this mood at all.
     func fits(_ title: Title) -> Bool {
         !genreIDs(for: title.type).isDisjoint(with: title.genreIDs)
@@ -164,20 +179,20 @@ enum PrismEngine {
     /// Pure, so "Shuffle" is just the same call with more titles in `shown`.
     static func pick(from candidates: [Title], choice: PrismChoice, profile: UserProfile,
                      personal: [Recommendation], later: Set<TitleID>, excluding: Set<TitleID>,
-                     shown: Set<TitleID> = [], count: Int = 3, taste: TasteFilter? = nil,
-                     disliked: [Title] = [], loved: [Title] = []) -> [Gem] {
-        let taste = taste ?? TasteFilter(profile: profile)
-        let avoided = RecommendationEngine.avoidedGenres(disliked: disliked, loved: loved)
+                     shown: Set<TitleID> = [], count: Int = 3, taste: TasteProfile? = nil,
+                     features: [TitleID: TitleFeatures] = [:], themed: Set<TitleID> = []) -> [Gem] {
+        let taste = taste ?? TasteProfile(profile: profile)
         let personalByID = Dictionary(personal.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var seen = Set<TitleID>()
         let ranked: [(title: Title, score: Double, reason: String)] = candidates.compactMap { title in
-            guard !excluding.contains(title.id), !shown.contains(title.id), taste.allows(title),
+            guard !excluding.contains(title.id), !shown.contains(title.id), taste.allows(title, features: features[title.id]),
                   choice.mood.excludedGenreIDs(for: title.type).isDisjoint(with: title.genreIDs),
                   seen.insert(title.id).inserted else { return nil }
-            var score = RecommendationEngine.score(title: title, signals: [], likedGenres: profile.likedGenreIDs(for: title.type),
-                                                   avoidedGenres: avoided[title.type] ?? [:])
+            var score = RecommendationEngine.baseScore(title, taste: taste, features: features[title.id])
             // The mood the user just chose counts for more than their general taste.
             score += choice.mood.fit(title) * 1.5
+            // Found by one of the mood's themes ("feel good", "heist"): a sure fit.
+            if themed.contains(title.id) { score += 1.5 }
             var reason = "Fits \"\(choice.mood.label)\""
             if let rec = personalByID[title.id] {
                 score += 2 + rec.score * 0.4
@@ -202,23 +217,36 @@ extension AppStore {
     func prismCandidates(for choice: PrismChoice) async -> [Title] {
         guard let tmdb else { return [] }
         let profile = self.profile
-        let blocked = taste.excludedGenreIDs
+        let taste = tasteProfile
+        func moodFilter(for type: MediaType, services: Set<Int>) -> TMDBClient.DiscoverFilter {
+            var base = TMDBClient.DiscoverFilter()
+            base.excludedGenreIDs = choice.mood.excludedGenreIDs(for: type).union(taste.excludedGenreIDs(for: type))
+            base.minRuntime = choice.time.minRuntime(for: type)
+            base.maxRuntime = choice.time.maxRuntime(for: type)
+            base.minRating = 6.5
+            base.serviceIDs = services
+            base.region = profile.region
+            return base
+        }
+        /// Titles tagged with one of the mood's themes, whatever their genre.
+        func loadThemed(services: Set<Int>) async -> [Title] {
+            var all: [Title] = []
+            for type in choice.time.types {
+                var query = moodFilter(for: type, services: services)
+                query.keywordIDs = choice.mood.keywordIDs
+                all += (try? await tmdb.discover(type, filter: query)) ?? []
+            }
+            return all
+        }
         func load(services: Set<Int>) async -> [Title] {
             await withTaskGroup(of: [Title].self) { group in
                 for type in choice.time.types {
                     for page in 1...3 {
-                        group.addTask {
-                            var filter = TMDBClient.DiscoverFilter()
-                            filter.genreIDs = choice.mood.genreIDs(for: type)
-                            filter.excludedGenreIDs = choice.mood.excludedGenreIDs(for: type).union(blocked)
-                            filter.minRuntime = choice.time.minRuntime(for: type)
-                            filter.maxRuntime = choice.time.maxRuntime(for: type)
-                            filter.minRating = 6.5
-                            filter.serviceIDs = services
-                            filter.region = profile.region
-                            filter.page = page
-                            return (try? await tmdb.discover(type, filter: filter)) ?? []
-                        }
+                        var query = moodFilter(for: type, services: services)
+                        query.genreIDs = choice.mood.genreIDs(for: type)
+                        query.page = page
+                        let ready = query
+                        group.addTask { (try? await tmdb.discover(type, filter: ready)) ?? [] }
                     }
                 }
                 var all: [Title] = []
@@ -226,11 +254,15 @@ extension AppStore {
                 return all
             }
         }
+        var themed = await loadThemed(services: profile.serviceIDs)
         var found = await load(services: profile.serviceIDs)
         // Too few on the user's services: widen to everything rather than show nothing.
         if !profile.serviceIDs.isEmpty, !filtersToMyServices, found.filter({ !seenOrHiddenIDs.contains($0.id) }).count < 9 {
             found += await load(services: [])
+            themed += await loadThemed(services: [])
         }
+        prismThemed = Set(themed.map(\.id))
+        found = themed + found
         // Later-list titles that fit the mood are the best candidates of all.
         let fitting = watchlist.filter { choice.time.types.contains($0.type) && choice.mood.fits($0) }
         if filtersToMyServices {
@@ -243,6 +275,6 @@ extension AppStore {
     func prismGems(from candidates: [Title], choice: PrismChoice, shown: Set<TitleID>) -> [Gem] {
         PrismEngine.pick(from: candidates, choice: choice, profile: profile, personal: recommendations,
                          later: Set(watchlist.map(\.id)), excluding: seenOrHiddenIDs, shown: shown,
-                         taste: taste, disliked: dislikedTitles, loved: lovedTitles)
+                         taste: tasteProfile, features: features, themed: prismThemed)
     }
 }

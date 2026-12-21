@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// Four short steps: genres, titles you've seen (thumbs), people, services you pay for.
+/// Five short steps: genres you love, what you'd rather skip, titles you've seen (thumbs),
+/// people, services you pay for.
 struct OnboardingView: View {
     @Environment(AppStore.self) private var store
     var onBack: () -> Void = {}
     @State private var step = 0
-    private let stepCount = 4
+    private let stepCount = 5
 
     var body: some View {
         VStack(spacing: 0) {
@@ -13,8 +14,9 @@ struct OnboardingView: View {
             Group {
                 switch step {
                 case 0: GenreStep()
-                case 1: RateStep()
-                case 2: PeopleStep()
+                case 1: AvoidStep()
+                case 2: RateStep()
+                case 3: PeopleStep()
                 default: ServicesStep()
                 }
             }
@@ -63,7 +65,7 @@ struct OnboardingView: View {
 
     private var footer: some View {
         VStack(spacing: 12) {
-            if step == 1 {
+            if step == 2 {
                 let rated = store.watched.filter { $0.rating != nil }.count
                 Text(rated == 0 ? "Every thumb sharpens your picks." : "\(rated) rated. Every thumb sharpens your picks.")
                     .font(.footnote)
@@ -108,6 +110,8 @@ private struct GenreStep: View {
                                 store.profile.favoriteGenreKeys.remove(genre.id)
                             } else {
                                 store.profile.favoriteGenreKeys.insert(genre.id)
+                                // A genre can't be loved and ruled out at once.
+                                store.profile.dislikedGenreKeys.remove(genre.id)
                             }
                         }
                     }
@@ -115,6 +119,151 @@ private struct GenreStep: View {
             }
             .padding(.horizontal, 24)
         }
+    }
+}
+
+/// "Anything you'd rather skip?" Genres, titles and people that must never be suggested.
+private struct AvoidStep: View {
+    @Environment(AppStore.self) private var store
+    @State private var titleQuery = ""
+    @State private var titleResults: [Title] = []
+    @State private var personQuery = ""
+    @State private var personResults: [Person] = []
+
+    /// Anime has no TMDB genre of its own, so it is offered through Animation and the taste rules.
+    private var genres: [GenreOption] {
+        GenreOption.all.filter { $0.id != "anime" && !store.profile.favoriteGenreKeys.contains($0.id) }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                StepTitle(title: "Anything you'd rather skip?",
+                          subtitle: "Bijou will never suggest these. Everything here is optional.")
+
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionLabel(text: "Genres")
+                    FlowLayout {
+                        ForEach(genres) { genre in
+                            Chip(label: genre.name, selected: store.profile.dislikedGenreKeys.contains(genre.id)) {
+                                if store.profile.dislikedGenreKeys.contains(genre.id) {
+                                    store.profile.dislikedGenreKeys.remove(genre.id)
+                                } else {
+                                    store.profile.dislikedGenreKeys.insert(genre.id)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionLabel(text: "Movies and series")
+                    SearchField(text: $titleQuery, prompt: "A title you didn't enjoy")
+                    if !store.hidden.isEmpty {
+                        FlowLayout {
+                            ForEach(Array(store.hidden.prefix(12))) { title in
+                                Chip(label: title.name, selected: true) { store.unhide(title) }
+                            }
+                        }
+                    }
+                    ForEach(Array(titleResults.prefix(5))) { title in
+                        AvoidRow(name: title.name, detail: [title.type.label, title.year].compactMap { $0 }.joined(separator: " · "),
+                                 imageURL: title.posterURL(width: 92), picked: store.hiddenIDs.contains(title.id)) {
+                            if store.hiddenIDs.contains(title.id) { store.unhide(title) } else { store.hide(title) }
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionLabel(text: "Actors and directors")
+                    SearchField(text: $personQuery, prompt: "Someone you'd rather not watch")
+                    if !store.profile.dislikedPeople.isEmpty {
+                        FlowLayout {
+                            ForEach(store.profile.dislikedPeople) { person in
+                                Chip(label: person.name, selected: true) { toggle(person) }
+                            }
+                        }
+                    }
+                    ForEach(Array(personResults.prefix(5))) { person in
+                        AvoidRow(name: person.name, detail: person.department ?? "", imageURL: person.photoURL,
+                                 picked: store.profile.dislikedPeople.contains(where: { $0.id == person.id })) {
+                            toggle(person)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 16)
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .task(id: titleQuery) {
+            guard titleQuery.count >= 2 else { titleResults = []; return }
+            try? await Task.sleep(for: .milliseconds(300)) // debounce typing
+            guard !Task.isCancelled else { return }
+            titleResults = (try? await store.tmdb?.searchMulti(titleQuery)) ?? []
+        }
+        .task(id: personQuery) {
+            guard personQuery.count >= 2 else { personResults = []; return }
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            personResults = (try? await store.tmdb?.searchPeople(personQuery)) ?? []
+        }
+    }
+
+    private func toggle(_ person: Person) {
+        if store.profile.dislikedPeople.contains(where: { $0.id == person.id }) {
+            store.profile.dislikedPeople.removeAll { $0.id == person.id }
+        } else {
+            store.profile.dislikedPeople.append(person)
+            // Someone can't be a favourite and ruled out at once.
+            store.profile.favoritePeople.removeAll { $0.id == person.id }
+        }
+    }
+}
+
+private struct SectionLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// One search result in the "rather skip" step: tap to rule it out, tap again to take that back.
+private struct AvoidRow: View {
+    let name: String
+    let detail: String
+    let imageURL: URL?
+    let picked: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                AsyncImage(url: imageURL) { $0.resizable().scaledToFill() } placeholder: { Velvet.surface2 }
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).foregroundStyle(.white).lineLimit(1)
+                    if !detail.isEmpty {
+                        Text(detail).font(.caption).foregroundStyle(Velvet.muted)
+                    }
+                }
+                Spacer()
+                Image(systemName: picked ? "eye.slash.fill" : "eye.slash")
+                    .font(.title3)
+                    .foregroundStyle(picked ? Velvet.pink : Velvet.muted)
+                    .accessibilityHidden(true)
+            }
+            .padding(10)
+            .background(Velvet.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(picked ? .isSelected : [])
     }
 }
 
@@ -244,6 +393,7 @@ private struct PersonRow: View {
                 store.profile.favoritePeople.removeAll { $0.id == person.id }
             } else {
                 store.profile.favoritePeople.append(person)
+                store.profile.dislikedPeople.removeAll { $0.id == person.id }
             }
         } label: {
             HStack(spacing: 12) {

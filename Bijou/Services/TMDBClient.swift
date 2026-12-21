@@ -75,6 +75,8 @@ struct TMDBClient {
         var sortByRating = false
         /// Two-letter language code, such as "ja" for anime.
         var originalLanguage: String? = nil
+        /// TMDB keyword ids (any of them), such as "heist" or "time travel".
+        var keywordIDs: Set<Int> = []
         var page = 1
     }
 
@@ -93,6 +95,7 @@ struct TMDBClient {
         if let max = filter.maxRuntime { query["with_runtime.lte"] = String(max) }
         if let rating = filter.minRating { query["vote_average.gte"] = String(rating) }
         if let language = filter.originalLanguage { query["with_original_language"] = language }
+        if !filter.keywordIDs.isEmpty { query["with_keywords"] = filter.keywordIDs.sorted().map(String.init).joined(separator: "|") }
         let dateKey = type == .movie ? "primary_release_date" : "first_air_date"
         if let year = filter.minYear { query["\(dateKey).gte"] = "\(year)-01-01" }
         if let year = filter.maxYear { query["\(dateKey).lte"] = "\(year)-12-31" }
@@ -182,6 +185,18 @@ struct TMDBClient {
         return dto.toDetail(type: id.type, region: region)
     }
 
+    /// Themes, leading cast and directors (or creators) of one title, for the taste profile.
+    func features(for id: TitleID) async throws -> TitleFeatures {
+        let dto: FeaturesDTO = try await get("\(id.type.rawValue)/\(id.id)", ["append_to_response": "keywords,credits"])
+        let keywords = (dto.keywords?.keywords ?? dto.keywords?.results ?? []).prefix(20)
+        let cast = (dto.credits?.cast ?? []).prefix(6)
+        let directors = (dto.credits?.crew ?? []).filter { $0.job == "Director" }.prefix(2).map { TitleFeatures.Named(id: $0.id, name: $0.name) }
+        let creators = (dto.createdBy ?? []).prefix(2).map { TitleFeatures.Named(id: $0.id, name: $0.name) }
+        return TitleFeatures(keywords: keywords.map { TitleFeatures.Named(id: $0.id, name: $0.name) },
+                             cast: cast.map { TitleFeatures.Named(id: $0.id, name: $0.name) },
+                             directors: directors + creators)
+    }
+
     /// Basic metadata for one title, used when importing ids from Trakt.
     func title(for id: TitleID) async throws -> Title {
         let dto: DetailDTO = try await get("\(id.type.rawValue)/\(id.id)")
@@ -254,6 +269,17 @@ struct MediaDTO: Decodable {
             originalLanguage: originalLanguage
         )
     }
+}
+
+private struct FeaturesDTO: Decodable {
+    struct Item: Decodable { let id: Int; let name: String }
+    /// Movies list keywords under "keywords", series under "results".
+    struct Keywords: Decodable { let keywords: [Item]?; let results: [Item]? }
+    struct Crew: Decodable { let id: Int; let name: String; let job: String? }
+    struct Credits: Decodable { let cast: [Item]?; let crew: [Crew]? }
+    let keywords: Keywords?
+    let credits: Credits?
+    let createdBy: [Item]?
 }
 
 private struct FindDTO: Decodable {

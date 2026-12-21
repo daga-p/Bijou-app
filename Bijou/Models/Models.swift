@@ -85,6 +85,13 @@ struct GenreOption: Identifiable, Hashable {
         .init(id: "reality", name: "Reality", movieID: nil, tvID: 10764),
     ]
 
+    /// The quiz genres a TMDB genre id stands for. A series' "Sci-Fi & Fantasy" is both
+    /// Sci-Fi and Fantasy, so taste learned from films carries over to series.
+    static func keys(forID id: Int, type: MediaType) -> [String] {
+        let found = all.filter { (type == .movie ? $0.movieID : $0.tvID) == id }.map(\.id)
+        return found.isEmpty ? ["tmdb-\(id)"] : found
+    }
+
     static func named(forID id: Int, type: MediaType) -> String? {
         all.first { (type == .movie ? $0.movieID : $0.tvID) == id }?.name
     }
@@ -107,6 +114,18 @@ struct StreamingService: Identifiable, Hashable {
     ]
 }
 
+/// What makes a title what it is beyond its genres: its themes (TMDB keywords),
+/// its leading cast and who made it. Loaded once per title and kept on the device.
+struct TitleFeatures: Codable, Hashable {
+    struct Named: Codable, Hashable {
+        let id: Int
+        let name: String
+    }
+    var keywords: [Named] = []
+    var cast: [Named] = []
+    var directors: [Named] = []
+}
+
 struct UserProfile: Codable, Equatable {
     var favoriteGenreKeys: Set<String> = []
     var favoritePeople: [Person] = []
@@ -114,11 +133,42 @@ struct UserProfile: Codable, Equatable {
     var serviceIDs: Set<Int> = []
     var region: String = Locale.current.region?.identifier ?? "US"
     var onboarded = false
+    /// Genres the user never wants to see. A rule, not a preference.
+    var dislikedGenreKeys: Set<String> = []
+    /// Actors and directors the user never wants in a pick.
+    var dislikedPeople: [Person] = []
+
+    enum CodingKeys: String, CodingKey {
+        case favoriteGenreKeys, favoritePeople, favoriteTitles, serviceIDs, region, onboarded
+        case dislikedGenreKeys, dislikedPeople
+    }
+
+    func dislikedGenreIDs(for type: MediaType) -> Set<Int> {
+        Set(GenreOption.all
+            .filter { dislikedGenreKeys.contains($0.id) }
+            .compactMap { type == .movie ? $0.movieID : $0.tvID })
+    }
 
     func likedGenreIDs(for type: MediaType) -> Set<Int> {
         Set(GenreOption.all
             .filter { favoriteGenreKeys.contains($0.id) }
             .compactMap { type == .movie ? $0.movieID : $0.tvID })
+    }
+}
+
+extension UserProfile {
+    /// Profiles saved by earlier versions have no dislikes, so every key is optional here.
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        favoriteGenreKeys = try box.decodeIfPresent(Set<String>.self, forKey: .favoriteGenreKeys) ?? []
+        favoritePeople = try box.decodeIfPresent([Person].self, forKey: .favoritePeople) ?? []
+        favoriteTitles = try box.decodeIfPresent([Title].self, forKey: .favoriteTitles) ?? []
+        serviceIDs = try box.decodeIfPresent(Set<Int>.self, forKey: .serviceIDs) ?? []
+        region = try box.decodeIfPresent(String.self, forKey: .region) ?? region
+        onboarded = try box.decodeIfPresent(Bool.self, forKey: .onboarded) ?? false
+        dislikedGenreKeys = try box.decodeIfPresent(Set<String>.self, forKey: .dislikedGenreKeys) ?? []
+        dislikedPeople = try box.decodeIfPresent([Person].self, forKey: .dislikedPeople) ?? []
     }
 }
 

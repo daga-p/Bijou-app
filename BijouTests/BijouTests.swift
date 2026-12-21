@@ -75,7 +75,58 @@ final class RecommendationEngineTests: XCTestCase {
         let engine = RecommendationEngine()
         XCTAssertEqual(engine.rank(candidates, profile: UserProfile(), excluding: []).first?.title.tmdbID, 1)
         let disliked = [title(7, genres: [27]), title(8, genres: [27])]
-        XCTAssertEqual(engine.rank(candidates, profile: UserProfile(), excluding: [], disliked: disliked).first?.title.tmdbID, 2)
+        let ranked = engine.rank(candidates, profile: UserProfile(), excluding: [], disliked: disliked)
+        XCTAssertEqual(ranked.first?.title.tmdbID, 2)
+        XCTAssertLessThan(ranked[1].matchPercent, ranked[0].matchPercent)
+    }
+
+    func testRuledOutGenresAndPeopleNeverAppear() {
+        var profile = UserProfile()
+        profile.dislikedGenreKeys = ["horror"]
+        profile.dislikedPeople = [Person(id: 99, name: "Someone", profilePath: nil, department: nil)]
+        let horror = title(1, rating: 9, genres: [27, 53]), drama = title(2), starring = title(3)
+        let candidates = [horror, drama, starring].map { Candidate(title: $0, signal: .similarTo("X")) }
+        let features = [starring.id: TitleFeatures(cast: [.init(id: 99, name: "Someone")])]
+        let ranked = RecommendationEngine().rank(candidates, taste: TasteProfile(profile: profile),
+                                                 features: features, excluding: [])
+        XCTAssertEqual(ranked.map(\.title.tmdbID), [2])
+    }
+
+    func testThemesAndCastOfLovedTitlesLiftSimilarOnes() {
+        var taste = TasteProfile(profile: UserProfile())
+        let loved = title(10, genres: [80])
+        let heist = TitleFeatures(keywords: [.init(id: 10051, name: "heist")], cast: [.init(id: 5, name: "Lead Actor")])
+        taste.add(loved, features: heist, weight: TasteProfile.Evidence.loved)
+        let match = title(1, rating: 7.0, genres: [80]), plain = title(2, rating: 7.0, genres: [80])
+        XCTAssertGreaterThan(taste.affinity(for: match, features: heist), taste.affinity(for: plain, features: TitleFeatures()))
+        let ranked = RecommendationEngine().rank(
+            [Candidate(title: plain, signal: .trending), Candidate(title: match, signal: .trending)],
+            taste: taste, features: [match.id: heist, plain.id: TitleFeatures()], excluding: [])
+        XCTAssertEqual(ranked.first?.title.tmdbID, 1)
+        XCTAssertEqual(ranked.first?.reasons.first, "You like heist stories")
+        XCTAssertEqual(taste.topKeywords(3).map(\.id), [10051])
+    }
+
+    func testFewVotesCountForLessThanManyVotes() {
+        let obscure = title(1, rating: 9.0, votes: 20), proven = title(2, rating: 8.0, votes: 20000)
+        XCTAssertLessThan(RecommendationEngine.weightedRating(obscure), RecommendationEngine.weightedRating(proven))
+    }
+
+    func testTopPicksAreVaried() {
+        func rec(_ id: Int, _ score: Double, _ genres: [Int]) -> Recommendation {
+            Recommendation(title: title(id, genres: genres), score: score, reasons: ["r\(id)"], isTrending: false)
+        }
+        let ranked = [rec(1, 0.80, [27]), rec(2, 0.79, [27]), rec(3, 0.78, [35])]
+        XCTAssertEqual(RecommendationEngine.diversified(ranked).map(\.title.tmdbID), [1, 3, 2])
+    }
+
+    func testOldProfilesStillLoad() throws {
+        let json = #"{"favoriteGenreKeys":["drama"],"favoritePeople":[],"favoriteTitles":[],"serviceIDs":[8],"region":"ES","onboarded":true}"#
+        let profile = try JSONDecoder().decode(UserProfile.self, from: Data(json.utf8))
+        XCTAssertTrue(profile.onboarded)
+        XCTAssertEqual(profile.region, "ES")
+        XCTAssertTrue(profile.dislikedGenreKeys.isEmpty)
+        XCTAssertTrue(profile.dislikedPeople.isEmpty)
     }
 
     func testTrendingOutsideChosenGenresRanksBelowAMatch() {
