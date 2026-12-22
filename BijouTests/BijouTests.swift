@@ -200,7 +200,6 @@ final class TraktDecodingTests: XCTestCase {
     }
 
     @MainActor
-    @MainActor
     func testThumbsDownOnAPickOnlyRemovesIt() {
         let store = AppStore(tmdb: nil, omdb: nil, trakt: nil)
         store.watched = []
