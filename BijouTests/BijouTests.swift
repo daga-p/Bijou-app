@@ -541,3 +541,54 @@ final class LaterTests: XCTestCase {
         store.onlyMyServices = switchBefore
     }
 }
+
+final class WidgetTests: XCTestCase {
+    private func title(_ id: Int, type: MediaType = .movie) -> Title {
+        Title(type: type, tmdbID: id, name: "T\(id)", overview: "", posterPath: "/p\(id).jpg", backdropPath: nil,
+              year: "2025", genreIDs: [18], voteAverage: 7.5, voteCount: 1000, popularity: 10)
+    }
+
+    func testLinkRoundTrip() {
+        let url = WidgetShared.link(type: "tv", tmdbID: 1396)
+        XCTAssertEqual(url.absoluteString, "bijou://title?type=tv&id=1396")
+        let parsed = WidgetShared.parse(url)
+        XCTAssertEqual(parsed?.type, "tv")
+        XCTAssertEqual(parsed?.tmdbID, 1396)
+    }
+
+    func testOtherLinksAreNotTitleLinks() {
+        XCTAssertNil(WidgetShared.parse(URL(string: "bijou://together?d=BIJOU-TOGETHER-abc")!))
+        XCTAssertNil(WidgetShared.parse(URL(string: "bijou://title?type=book&id=3")!))
+        XCTAssertNil(WidgetShared.parse(URL(string: "bijou://title?type=tv&id=-1")!))
+        XCTAssertNil(WidgetShared.parse(URL(string: "https://title?type=tv&id=3")!))
+    }
+
+    func testRotationGivesEachPickATurn() {
+        let picks = AppStore.widgetPicks(
+            from: (1...3).map { Recommendation(title: title($0), score: 5, reasons: [], isTrending: false) },
+            platform: { _ in nil })
+        XCTAssertEqual(WidgetShared.rotated(picks, step: 0).map(\.tmdbID), [1, 2, 3])
+        XCTAssertEqual(WidgetShared.rotated(picks, step: 1).map(\.tmdbID), [2, 3, 1])
+        XCTAssertEqual(WidgetShared.rotated(picks, step: 5).map(\.tmdbID), [3, 1, 2])
+        XCTAssertEqual(WidgetShared.rotated([], step: 4), [])
+    }
+
+    func testWidgetPicksCarryPlatformReasonAndPoster() {
+        let recs = (1...8).map {
+            Recommendation(title: title($0, type: $0 == 1 ? .tv : .movie), score: 5,
+                           reasons: ["Because you liked T9"], isTrending: false, match: 90)
+        }
+        let picks = AppStore.widgetPicks(from: recs,
+                                         platform: { $0.tmdbID == 1 ? (name: "Netflix", mine: true) : nil },
+                                         posters: ["poster-tv-1.jpg"])
+        XCTAssertEqual(picks.count, WidgetShared.pickCount)
+        XCTAssertEqual(picks[0].platform, "Netflix")
+        XCTAssertTrue(picks[0].onMyServices)
+        XCTAssertEqual(picks[0].poster, "poster-tv-1.jpg")
+        XCTAssertEqual(picks[0].meta, "2025 · Series")
+        XCTAssertEqual(picks[0].match, "Great match")
+        XCTAssertEqual(picks[0].reason, "Because you liked T9")
+        XCTAssertNil(picks[1].platform)
+        XCTAssertNil(picks[1].poster)
+    }
+}

@@ -16,7 +16,11 @@ struct BijouApp: App {
                 .environment(store)
         }
         .onChange(of: scenePhase) {
-            if scenePhase == .background { scheduleEpisodeCheck() }
+            if scenePhase == .background {
+                scheduleEpisodeCheck()
+                // Thumbs, Seen and Later change the picks: hand the widget the new list.
+                Task { await store.updateWidget() }
+            }
             // Back in front after a few hours: load today's trending titles and picks.
             if scenePhase == .active { Task { await store.refreshIfStale() } }
         }
@@ -38,6 +42,8 @@ struct RootView: View {
     @Environment(AppStore.self) private var store
     @State private var started = false
     @State private var tab = AppTab.home
+    /// A title opened by tapping the home-screen widget.
+    @State private var widgetTitle: Title?
 
     private enum AppTab: Hashable { case home, ask, duet, library }
 
@@ -77,7 +83,27 @@ struct RootView: View {
         }
         .tint(Velvet.pink)
         .preferredColorScheme(.dark)
+        .sheet(item: $widgetTitle) { title in
+            NavigationStack {
+                TitleDetailView(title: title)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Close") { widgetTitle = nil }
+                        }
+                    }
+            }
+            .environment(store)
+            .preferredColorScheme(.dark)
+            .tint(Velvet.pink)
+        }
         .onOpenURL { url in
+            // A tap on the home-screen widget: bijou://title?type=tv&id=123
+            if WidgetShared.parse(url) != nil {
+                guard store.profile.onboarded else { return }
+                tab = .home
+                Task { widgetTitle = await store.title(forWidgetLink: url) }
+                return
+            }
             // A Watch Together invite from a QR code or link: bijou://together?d=BIJOU-TOGETHER-...
             guard url.scheme == DuetCodec.scheme, DuetCodec.decode(url.absoluteString) != nil else { return }
             store.pendingDuetInvite = url.absoluteString
