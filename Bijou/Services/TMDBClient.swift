@@ -182,6 +182,17 @@ struct TMDBClient {
         return (stream: stream, rentOrBuy: rentOrBuy)
     }
 
+    /// The streaming services on offer in a country, most popular first.
+    func streamingServices(region: String) async throws -> [StreamingService] {
+        async let movies: Page<ProviderEntryDTO> = try await get("watch/providers/movie", ["watch_region": region])
+        async let series: Page<ProviderEntryDTO> = try await get("watch/providers/tv", ["watch_region": region])
+        let all = try await movies.results + series.results
+        return StreamingService.ranked(all.map {
+            StreamingService.Listing(id: $0.providerId, name: $0.providerName,
+                                     priority: $0.displayPriorities?[region] ?? $0.displayPriority ?? 999)
+        })
+    }
+
     func detail(for id: TitleID, region: String) async throws -> TitleDetail {
         let externals = id.type == .movie ? "credits,reviews,watch/providers" : "credits,reviews,watch/providers,external_ids"
         let dto: DetailDTO = try await get("\(id.type.rawValue)/\(id.id)", ["append_to_response": externals])
@@ -229,6 +240,13 @@ struct TMDBClient {
 
 private struct Page<T: Decodable>: Decodable {
     let results: [T]
+}
+
+private struct ProviderEntryDTO: Decodable {
+    let providerId: Int
+    let providerName: String
+    let displayPriority: Int?
+    let displayPriorities: [String: Int]?
 }
 
 struct MediaDTO: Decodable {

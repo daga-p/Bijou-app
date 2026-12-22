@@ -508,4 +508,36 @@ final class LaterTests: XCTestCase {
         store.profile.serviceIDs = servicesBefore
         store.onlyMyServices = switchBefore
     }
+
+    func testCountryServicesArePopularFirstWithoutShopsOrAddOns() {
+        typealias Listing = StreamingService.Listing
+        let services = StreamingService.ranked([
+            Listing(id: 149, name: "Movistar Plus+", priority: 6),
+            Listing(id: 2, name: "Apple TV Store", priority: 1),
+            Listing(id: 8, name: "Netflix", priority: 0),
+            Listing(id: 1796, name: "Netflix Standard with Ads", priority: 2),
+            Listing(id: 63, name: "Filmin", priority: 9),
+            Listing(id: 8, name: "Netflix", priority: 3),
+            Listing(id: 1773, name: "SkyShowtime Amazon Channel", priority: 4),
+        ])
+        XCTAssertEqual(services.map(\.name), ["Netflix", "Movistar Plus+", "Filmin"])
+    }
+
+    @MainActor
+    func testRemovingTheLastServiceTurnsTheSwitchOff() {
+        let store = AppStore(tmdb: nil, omdb: nil, trakt: nil)
+        let servicesBefore = store.profile.serviceIDs
+        let switchBefore = store.onlyMyServices
+        let netflix = StreamingService(id: 8, name: "Netflix")
+        store.profile.serviceIDs = []
+        store.toggleService(netflix)
+        store.onlyMyServices = true
+        XCTAssertEqual(store.profile.serviceIDs, [8])
+        store.toggleService(netflix)
+        XCTAssertTrue(store.profile.serviceIDs.isEmpty)
+        XCTAssertFalse(store.onlyMyServices)
+        XCTAssertEqual(store.service(for: 8).name, "Netflix")
+        store.profile.serviceIDs = servicesBefore
+        store.onlyMyServices = switchBefore
+    }
 }
