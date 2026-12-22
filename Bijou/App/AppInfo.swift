@@ -8,7 +8,7 @@ enum AppInfo {
     static let justWatchURL = URL(string: "https://www.justwatch.com")!
     static let traktURL = URL(string: "https://trakt.tv")!
 
-    /// "1.0.0 (1)": the version people see in the App Store, then the build number.
+    /// "1.1.0 (2)": the version people see in the App Store, then the build number.
     static var version: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
