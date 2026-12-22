@@ -86,7 +86,11 @@ above a free tier), Google Trends, or a small backend that tracks TMDB popularit
 - `Bijou/Views/Components/BijouBrand.swift`: logo mark, wordmark and brand colours (from the Play Cut logo)
 - `Bijou/Assets.xcassets`: app icon (Night, 1024 px) and accent colour
 - `Bijou/Views/`: onboarding, For you, Prism, Ask, Watch Together, detail, Library
-- `BijouTests/`: parser and ranking tests
+- `BijouWidget/`: the home-screen widget "Tonight's picks" (small, medium, large and lock screen).
+  The app saves its top picks and their posters in the App Group `group.io.github.daga-p.bijou`
+  (`Bijou/Services/WidgetFeed.swift`, `Bijou/Shared/WidgetSnapshot.swift`); the widget only reads them.
+  Its bundle ID is `io.github.daga-p.bijou.widget`.
+- `BijouTests/`: parser, ranking and widget tests
 
 ## App Store release
 
@@ -105,4 +109,4 @@ above a free tier), Google Trends, or a small backend that tracks TMDB popularit
 
 - API keys ship inside the app. Fine for testing; before release, move calls behind a small backend.
 - No accounts or sync: data lives on the device.
-- Real social signals, a home-screen widget, and live two-phone Watch Together (needs a server).
+- Real social signals and live two-phone Watch Together (needs a server).

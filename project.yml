@@ -26,6 +26,14 @@ targets:
         CODE_SIGN_STYLE: Automatic
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    # The home-screen widget ships inside the app.
+    dependencies:
+      - target: BijouWidget
+    # The folder the app shares with its widget. The same group is listed under BijouWidget.
+    entitlements:
+      path: Bijou/Bijou.entitlements
+      properties:
+        com.apple.security.application-groups: [group.io.github.daga-p.bijou]
     info:
       path: Bijou/Info.plist
       properties:
@@ -48,6 +56,37 @@ targets:
             CFBundleURLSchemes: [bijou]
         BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).refresh]
         UIBackgroundModes: [fetch]
+  # The home-screen widget ("Tonight's picks"). It reads the picks the app saves in the shared folder.
+  BijouWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - BijouWidget
+      # Shared with the app: the saved picks, the logo and the heading font.
+      - Bijou/Shared
+      - Bijou/Views/Components/BijouBrand.swift
+      - path: Bijou/Resources/Fonts
+        excludes: ["*.txt"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.daga-p.bijou.widget
+        SWIFT_VERSION: "5.10"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
+    entitlements:
+      path: BijouWidget/BijouWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.io.github.daga-p.bijou]
+    info:
+      path: BijouWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Bijou
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   BijouTests:
     type: bundle.unit-test
     platform: iOS

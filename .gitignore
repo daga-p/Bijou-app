@@ -3,3 +3,8 @@ Config/Secrets.xcconfig
 xcuserdata/
 DerivedData/
 .DS_Store
+# Written by xcodegen from project.yml
+Bijou/Info.plist
+Bijou/Bijou.entitlements
+BijouWidget/Info.plist
+BijouWidget/BijouWidget.entitlements

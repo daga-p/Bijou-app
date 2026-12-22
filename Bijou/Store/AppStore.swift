@@ -691,6 +691,7 @@ final class AppStore {
             }
         }
         await refreshUpcoming()
+        await updateWidget()
     }
 
     // MARK: Persistence
