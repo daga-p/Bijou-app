@@ -96,3 +96,7 @@ targets:
     sources: [BijouTests]
     dependencies:
       - target: Bijou
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.daga-p.bijou.tests
