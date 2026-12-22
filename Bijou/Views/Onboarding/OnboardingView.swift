@@ -423,21 +423,23 @@ struct ServicesStep: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
+        @Bindable var store = store
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 StepTitle(title: "Which services do you pay for?",
-                          subtitle: "Bijou favours what you can watch right now (region: \(store.profile.region)).")
-                FlowLayout {
-                    ForEach(StreamingService.common) { service in
-                        Chip(label: service.name, selected: store.profile.serviceIDs.contains(service.id)) {
-                            if store.profile.serviceIDs.contains(service.id) {
-                                store.profile.serviceIDs.remove(service.id)
-                            } else {
-                                store.profile.serviceIDs.insert(service.id)
-                            }
+                          subtitle: "Bijou favours what you can watch right now. The list depends on your country.")
+                HStack(spacing: 4) {
+                    Text("Country").font(.subheadline).foregroundStyle(Velvet.muted)
+                    Picker("Country", selection: $store.profile.region) {
+                        ForEach(Country.choices(including: store.profile.region), id: \.self) { code in
+                            Text(Country.name(code)).tag(code)
                         }
                     }
+                    .pickerStyle(.menu)
+                    .tint(Velvet.pink)
                 }
+                .onChange(of: store.profile.region) { store.forgetProviders() }
+                ServicePicker()
                 Text("You can bring in your watch history from other apps later, in the Library tab.")
                     .font(.footnote).foregroundStyle(Velvet.muted)
             }

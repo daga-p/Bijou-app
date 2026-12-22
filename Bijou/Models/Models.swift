@@ -98,10 +98,11 @@ struct GenreOption: Identifiable, Hashable {
 }
 
 /// Streaming services the user subscribes to. Ids are TMDB / JustWatch provider ids.
-struct StreamingService: Identifiable, Hashable {
+struct StreamingService: Identifiable, Hashable, Codable {
     let id: Int
     let name: String
 
+    /// Shown until the list for the user's country has loaded, and when there is no connection.
     static let common: [StreamingService] = [
         .init(id: 8, name: "Netflix"),
         .init(id: 1899, name: "Max"),
@@ -112,6 +113,52 @@ struct StreamingService: Identifiable, Hashable {
         .init(id: 531, name: "Paramount+"),
         .init(id: 1773, name: "SkyShowtime"),
     ]
+
+    /// One line of TMDB's list of providers for a country. A lower priority means more popular there.
+    struct Listing {
+        let id: Int
+        let name: String
+        let priority: Int
+    }
+
+    /// Shops that rent or sell single titles (Apple TV Store, Google Play, Amazon Video,
+    /// Fandango at Home, Microsoft Store, YouTube). Nobody "pays for" these as a plan.
+    private static let stores: Set<Int> = [2, 3, 7, 10, 68, 192]
+
+    /// Add-on channels sold inside another service repeat the service itself, so they are left out.
+    private static func isAddOn(_ name: String) -> Bool {
+        ["Amazon Channel", "Apple TV Channel", "Roku Premium Channel"].contains { name.contains($0) }
+            || name.hasSuffix("with Ads")
+    }
+
+    /// The services to offer in a country, most popular first, each one once.
+    static func ranked(_ listings: [Listing]) -> [StreamingService] {
+        var best: [Int: Listing] = [:]
+        for listing in listings where !stores.contains(listing.id) && !isAddOn(listing.name) {
+            if let seen = best[listing.id], seen.priority <= listing.priority { continue }
+            best[listing.id] = listing
+        }
+        return best.values
+            .sorted { ($0.priority, $0.name) < ($1.priority, $1.name) }
+            .map { StreamingService(id: $0.id, name: $0.name) }
+    }
+}
+
+/// The countries Bijou offers in its country pickers (ISO codes, as TMDB uses them).
+enum Country {
+    static let codes = ["AR", "AT", "AU", "BE", "BG", "BR", "CA", "CH", "CL", "CO", "CZ", "DE", "DK", "EC", "EE",
+                        "ES", "FI", "FR", "GB", "GR", "HK", "HR", "HU", "ID", "IE", "IN", "IT", "JP", "KR", "LT",
+                        "LV", "MX", "MY", "NL", "NO", "NZ", "PE", "PH", "PL", "PT", "RO", "SE", "SG", "SK", "TH",
+                        "TR", "TW", "US", "VE", "ZA"]
+
+    static func name(_ code: String) -> String {
+        Locale.current.localizedString(forRegionCode: code) ?? code
+    }
+
+    /// Every country in the list, plus the user's own if it is missing, sorted by name.
+    static func choices(including current: String) -> [String] {
+        (codes.contains(current) ? codes : codes + [current]).sorted { name($0) < name($1) }
+    }
 }
 
 /// What makes a title what it is beyond its genres: its themes (TMDB keywords),

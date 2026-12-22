@@ -17,17 +17,6 @@ struct SettingsView: View {
         Snapshot(onlyMine: store.onlyMyServices, services: store.profile.serviceIDs, region: store.profile.region)
     }
 
-    private static let regions = ["AU", "BR", "CA", "DE", "ES", "FR", "GB", "IE", "IT", "MX", "NL", "PL", "PT", "SE", "US"]
-
-    private var regionCodes: [String] {
-        let all = Self.regions.contains(store.profile.region) ? Self.regions : Self.regions + [store.profile.region]
-        return all.sorted { regionName($0) < regionName($1) }
-    }
-
-    private func regionName(_ code: String) -> String {
-        Locale.current.localizedString(forRegionCode: code) ?? code
-    }
-
     var body: some View {
         @Bindable var store = store
         let hasServices = !store.profile.serviceIDs.isEmpty
@@ -47,23 +36,17 @@ struct SettingsView: View {
                 .listRowBackground(Velvet.surface)
 
                 Section {
-                    FlowLayout {
-                        ForEach(StreamingService.common) { service in
-                            Chip(label: service.name, selected: store.profile.serviceIDs.contains(service.id)) {
-                                toggle(service)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 6)
                     Picker("Country", selection: $store.profile.region) {
-                        ForEach(regionCodes, id: \.self) { code in
-                            Text(regionName(code)).tag(code)
+                        ForEach(Country.choices(including: store.profile.region), id: \.self) { code in
+                            Text(Country.name(code)).tag(code)
                         }
                     }
+                    ServicePicker()
+                        .padding(.vertical, 6)
                 } header: {
                     Text("Services you pay for")
                 } footer: {
-                    Text("The country decides which service a title streams on.")
+                    Text("The country decides which services are listed and where a title streams.")
                 }
                 .listRowBackground(Velvet.surface)
 
@@ -125,16 +108,6 @@ struct SettingsView: View {
         .preferredColorScheme(.dark)
         .onAppear { if before == nil { before = snapshot } }
         .onDisappear { applyChanges() }
-    }
-
-    private func toggle(_ service: StreamingService) {
-        if store.profile.serviceIDs.contains(service.id) {
-            store.profile.serviceIDs.remove(service.id)
-            // The switch has nothing to filter by without services.
-            if store.profile.serviceIDs.isEmpty { store.onlyMyServices = false }
-        } else {
-            store.profile.serviceIDs.insert(service.id)
-        }
     }
 
     private func applyChanges() {

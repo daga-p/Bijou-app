@@ -55,6 +55,7 @@ final class AppStore {
         self.traktToken = KeychainStore.load(TraktToken.self, account: Self.traktAccount)
         load()
         loadSavedFeatures()
+        loadSavedServices()
     }
 
     var isTraktConnected: Bool { traktToken != nil }
@@ -207,6 +208,55 @@ final class AppStore {
             watchlist.insert(undo.title, at: min(i, watchlist.count))
         }
         save()
+    }
+
+    // MARK: Streaming services by country
+
+    /// The services on offer per country, from TMDB, most popular first. Kept on the device.
+    private(set) var regionServices: [String: [StreamingService]] = [:]
+    @ObservationIgnored private var serviceRequests: Set<String> = []
+    @ObservationIgnored private var servicesFresh: Set<String> = []
+
+    /// The services to offer for the user's country. A short general list until TMDB answers.
+    var services: [StreamingService] { regionServices[profile.region] ?? StreamingService.common }
+
+    /// A chosen service by id, also when the current country does not list it.
+    func service(for id: Int) -> StreamingService {
+        if let found = services.first(where: { $0.id == id }) { return found }
+        for list in regionServices.values {
+            if let found = list.first(where: { $0.id == id }) { return found }
+        }
+        return StreamingService.common.first { $0.id == id } ?? StreamingService(id: id, name: "Service \(id)")
+    }
+
+    /// Loads the list for the user's country, once per launch. A saved list shows in the meantime.
+    func loadServices() async {
+        let region = profile.region
+        guard let tmdb, !servicesFresh.contains(region), !serviceRequests.contains(region) else { return }
+        serviceRequests.insert(region)
+        defer { serviceRequests.remove(region) }
+        guard let list = try? await tmdb.streamingServices(region: region), !list.isEmpty else { return }
+        regionServices[region] = list
+        servicesFresh.insert(region)
+        if let data = try? JSONEncoder().encode(regionServices) { try? data.write(to: servicesURL, options: .atomic) }
+    }
+
+    func toggleService(_ service: StreamingService) {
+        if profile.serviceIDs.contains(service.id) {
+            profile.serviceIDs.remove(service.id)
+            // The "only my services" switch has nothing to filter by without services.
+            if profile.serviceIDs.isEmpty { onlyMyServices = false }
+        } else {
+            profile.serviceIDs.insert(service.id)
+        }
+    }
+
+    private var servicesURL: URL { URL.documentsDirectory.appending(path: "bijou-services.json") }
+
+    private func loadSavedServices() {
+        guard let data = try? Data(contentsOf: servicesURL),
+              let saved = try? JSONDecoder().decode([String: [StreamingService]].self, from: data) else { return }
+        regionServices = saved
     }
 
     // MARK: Streaming platform tags
