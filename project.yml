@@ -16,6 +16,9 @@ targets:
   Bijou:
     type: application
     platform: iOS
+    # Lets Product > Test (Cmd+U) run the unit tests.
+    scheme:
+      testTargets: [BijouTests]
     sources: [Bijou]
     settings:
       base:
