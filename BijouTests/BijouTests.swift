@@ -227,6 +227,15 @@ final class TraktDecodingTests: XCTestCase {
         store.save()
     }
 
+    @MainActor
+    func testWhereToWatchTagAlwaysHasAnAnswer() {
+        let store = AppStore(tmdb: nil, omdb: nil, trakt: nil)
+        let title = Title(type: .movie, tmdbID: 515151, name: "Untagged", overview: "", posterPath: nil, backdropPath: nil,
+                          year: "2024", genreIDs: [18], voteAverage: 7, voteCount: 500, popularity: 10)
+        // Nothing looked up yet: the tag says it is checking, it is never absent.
+        XCTAssertEqual(store.availability(for: title), .loading)
+    }
+
     func testPlatformNamesAreShortened() {
         XCTAssertEqual(AppStore.shortPlatformName("Amazon Prime Video"), "Prime Video")
         XCTAssertEqual(AppStore.shortPlatformName("Disney Plus"), "Disney+")

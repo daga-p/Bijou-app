@@ -259,31 +259,52 @@ extension View {
     func quickActions(for title: Title) -> some View { modifier(QuickActionsMenu(title: title)) }
 }
 
-/// Small tag naming the streaming platform a title is on. Pink with a tick when
-/// it is one of the services the user pays for.
+/// Small "where to watch" tag, shown on every title. Pink with a tick when the title is on
+/// one of the services the user pays for; otherwise the platform, "Rent or buy" or
+/// "Not streaming".
 struct PlatformTag: View {
     @Environment(AppStore.self) private var store
     let title: Title
 
     var body: some View {
-        ZStack {
-            if let platform = store.platform(for: title) {
-                HStack(spacing: 4) {
-                    if platform.mine {
-                        Image(systemName: "checkmark").font(.caption.weight(.semibold))
-                    }
-                    Text(platform.name).lineLimit(1)
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(platform.mine ? BijouColor.night : Color.white)
-                .padding(.horizontal, 8)
-                .frame(height: 24)
-                .background(platform.mine ? Velvet.pink : Velvet.surface2, in: Capsule())
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(platform.mine ? "On \(platform.name), in your plan" : "On \(platform.name)")
+        let state = store.availability(for: title)
+        let mine = state == .streaming(name: label(state), mine: true)
+        HStack(spacing: 4) {
+            if mine {
+                Image(systemName: "checkmark").font(.caption.weight(.semibold))
             }
+            Text(label(state)).lineLimit(1)
         }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(mine ? BijouColor.night : Color.white.opacity(isKnownPlatform(state) ? 1 : 0.75))
+        .padding(.horizontal, 8)
+        .frame(height: 24)
+        .background(mine ? Velvet.pink : Velvet.surface2, in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken(state))
         .task(id: title.id) { await store.loadProviders(for: title) }
+    }
+
+    private func label(_ state: AppStore.Availability) -> String {
+        switch state {
+        case .loading: "Checking…"
+        case .streaming(let name, _): name
+        case .rentOrBuy: "Rent or buy"
+        case .notStreaming: "Not streaming"
+        }
+    }
+
+    private func isKnownPlatform(_ state: AppStore.Availability) -> Bool {
+        if case .streaming = state { true } else { false }
+    }
+
+    private func spoken(_ state: AppStore.Availability) -> String {
+        switch state {
+        case .loading: "Checking where to watch"
+        case .streaming(let name, let mine): mine ? "On \(name), in your plan" : "On \(name)"
+        case .rentOrBuy: "Available to rent or buy"
+        case .notStreaming: "Not streaming in your country"
+        }
     }
 }
 

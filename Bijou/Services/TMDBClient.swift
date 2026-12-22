@@ -171,12 +171,15 @@ struct TMDBClient {
         return all.sorted { $0.popularity > $1.popularity }
     }
 
-    /// Subscription services that stream a title in a region, for the platform tag.
-    func streamProviders(for id: TitleID, region: String) async throws -> [WatchProvider] {
+    /// Where a title can be watched in a region, for the platform tag: the services that
+    /// stream it (subscriptions first, then free ones), and whether it can be rented or bought.
+    func streamProviders(for id: TitleID, region: String) async throws -> (stream: [WatchProvider], rentOrBuy: Bool) {
         let dto: DetailDTO.Providers = try await get("\(id.type.rawValue)/\(id.id)/watch/providers")
-        return (dto.results[region]?.flatrate ?? []).map {
-            WatchProvider(id: $0.providerId, name: $0.providerName, logoPath: $0.logoPath)
-        }
+        let country = dto.results[region]
+        let streaming = (country?.flatrate ?? []) + (country?.free ?? []) + (country?.ads ?? [])
+        let stream = streaming.map { WatchProvider(id: $0.providerId, name: $0.providerName, logoPath: $0.logoPath) }
+        let rentOrBuy = !(country?.rent ?? []).isEmpty || !(country?.buy ?? []).isEmpty
+        return (stream: stream, rentOrBuy: rentOrBuy)
     }
 
     func detail(for id: TitleID, region: String) async throws -> TitleDetail {
@@ -327,6 +330,8 @@ private struct DetailDTO: Decodable {
     struct Country: Decodable {
         let link: String?
         let flatrate: [Provider]?
+        let free: [Provider]?
+        let ads: [Provider]?
         let rent: [Provider]?
         let buy: [Provider]?
     }

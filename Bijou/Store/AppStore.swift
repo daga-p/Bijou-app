@@ -213,6 +213,8 @@ final class AppStore {
 
     /// Streaming services per title, loaded the first time a tag appears on screen.
     private(set) var providers: [TitleID: [WatchProvider]] = [:]
+    /// Titles that can be rented or bought in the user's country.
+    private(set) var rentable: Set<TitleID> = []
     @ObservationIgnored private var providerRequests: Set<TitleID> = []
 
     /// True when a title streams on one of the user's services (as far as loaded).
@@ -226,6 +228,7 @@ final class AppStore {
     /// Platforms differ by country, so a new region starts the lookups again.
     func forgetProviders() {
         providers = [:]
+        rentable = []
         providerRequests = []
     }
 
@@ -237,16 +240,23 @@ final class AppStore {
         for start in stride(from: 0, to: missing.count, by: 12) {
             let batch = Array(missing[start..<min(start + 12, missing.count)])
             batch.forEach { providerRequests.insert($0.id) }
-            let found = await withTaskGroup(of: (TitleID, [WatchProvider]).self) { group in
+            let found = await withTaskGroup(of: (TitleID, [WatchProvider]?, Bool).self) { group in
                 for title in batch {
-                    group.addTask { (title.id, (try? await tmdb.streamProviders(for: title.id, region: region)) ?? []) }
+                    group.addTask {
+                        let result = try? await tmdb.streamProviders(for: title.id, region: region)
+                        return (title.id, result?.stream, result?.rentOrBuy ?? false)
+                    }
                 }
-                var out: [(TitleID, [WatchProvider])] = []
+                var out: [(TitleID, [WatchProvider]?, Bool)] = []
                 for await result in group { out.append(result) }
                 return out
             }
-            for (id, list) in found {
-                providers[id] = list
+            for (id, list, rentOrBuy) in found {
+                // A failed lookup is not remembered, so the tag tries again next time.
+                if let list {
+                    providers[id] = list
+                    if rentOrBuy { rentable.insert(id) }
+                }
                 providerRequests.remove(id)
             }
         }
@@ -255,9 +265,31 @@ final class AppStore {
     func loadProviders(for title: Title) async {
         guard let tmdb, providers[title.id] == nil, !providerRequests.contains(title.id) else { return }
         providerRequests.insert(title.id)
-        let found = (try? await tmdb.streamProviders(for: title.id, region: profile.region)) ?? []
-        providers[title.id] = found
+        // One retry: a tag that never appears is worse than a short wait.
+        var found = try? await tmdb.streamProviders(for: title.id, region: profile.region)
+        if found == nil {
+            try? await Task.sleep(for: .seconds(2))
+            found = try? await tmdb.streamProviders(for: title.id, region: profile.region)
+        }
+        if let found {
+            providers[title.id] = found.stream
+            if found.rentOrBuy { rentable.insert(title.id) }
+        }
         providerRequests.remove(title.id)
+    }
+
+    /// What the "where to watch" tag says about a title. Every title gets an answer.
+    enum Availability: Equatable {
+        case loading
+        case streaming(name: String, mine: Bool)
+        case rentOrBuy
+        case notStreaming
+    }
+
+    func availability(for title: Title) -> Availability {
+        guard providers[title.id] != nil else { return .loading }
+        if let platform = platform(for: title) { return .streaming(name: platform.name, mine: platform.mine) }
+        return rentable.contains(title.id) ? .rentOrBuy : .notStreaming
     }
 
     /// The platform to show on a title's tag: one the user pays for if there is one.
