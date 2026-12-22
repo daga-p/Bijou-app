@@ -27,6 +27,8 @@ final class AppStore {
     var laterDates: [String: Date] = [:]
     /// Settings: show only titles that stream on the services the user pays for.
     var onlyMyServices = false
+    /// Titles the last Prism search found through the mood's themes.
+    @ObservationIgnored var prismThemed: Set<TitleID> = []
     /// The last mood and time chosen in Prism.
     var prismChoice: PrismChoice?
     /// A Duet invite that arrived through a link or QR code and is waiting to be opened.
@@ -52,6 +54,7 @@ final class AppStore {
         self.trakt = trakt
         self.traktToken = KeychainStore.load(TraktToken.self, account: Self.traktAccount)
         load()
+        loadSavedFeatures()
     }
 
     var isTraktConnected: Bool { traktToken != nil }
@@ -63,14 +66,101 @@ final class AppStore {
     /// Keeps animation, anime and children's titles out unless the user asked for them.
     var taste: TasteFilter { TasteFilter(profile: profile, watched: watched) }
     /// Titles the user turned down: thumbs down on something seen, or hidden picks.
-    var dislikedTitles: [Title] { watched.filter { $0.rating == .down }.map(\.title) + hidden }
-    var lovedTitles: [Title] { profile.favoriteTitles + watched.filter { $0.rating == .up }.map(\.title) }
+
+    /// Everything known about the user's taste, built fresh from the quiz, thumbs,
+    /// hidden titles, the Later list and the watch history.
+    var tasteProfile: TasteProfile {
+        typealias Evidence = TasteProfile.Evidence
+        var taste = TasteProfile(profile: profile, watched: watched)
+        let favourites = Set(profile.favoriteTitles.map(\.id))
+        for title in profile.favoriteTitles { taste.add(title, features: features[title.id], weight: Evidence.loved) }
+        for item in watched {
+            switch item.rating {
+            case .up?:
+                if !favourites.contains(item.id) { taste.add(item.title, features: features[item.id], weight: Evidence.loved) }
+            case .down?:
+                taste.add(item.title, features: features[item.id], weight: Evidence.disliked)
+            case nil:
+                // Unrated history is weak evidence, and none at all for what the rules keep out
+                // (a shared account's cartoons). Many episodes watched count double.
+                guard taste.filter.allows(item.title) else { continue }
+                taste.add(item.title, features: features[item.id], weight: Evidence.watched * (item.count >= 5 ? 2 : 1))
+            }
+        }
+        for title in hidden { taste.add(title, features: features[title.id], weight: Evidence.hidden) }
+        for title in watchlist { taste.add(title, features: features[title.id], weight: Evidence.saved) }
+        return taste
+    }
+
+    /// The titles the taste profile learns from, most telling first.
+    private var evidenceTitles: [Title] {
+        let rated = watched.filter { $0.rating != nil }.map(\.title)
+        let history = watched.filter { $0.rating == nil }
+            .sorted { ($0.count, $0.lastWatched ?? .distantPast) > ($1.count, $1.lastWatched ?? .distantPast) }
+            .prefix(20).map(\.title)
+        return profile.favoriteTitles + rated + Array(hidden.prefix(30)) + Array(watchlist.prefix(20)) + history
+    }
+
+    // MARK: Themes and cast per title
+
+    /// Themes, cast and directors per title, loaded once and kept on the device.
+    private(set) var features: [TitleID: TitleFeatures] = [:]
+
+    /// Loads what is missing for these titles, a few at a time.
+    func loadFeatures(for titles: [Title]) async {
+        guard let tmdb else { return }
+        var wanted: [TitleID] = []
+        for title in titles where features[title.id] == nil && !wanted.contains(title.id) { wanted.append(title.id) }
+        guard !wanted.isEmpty else { return }
+        for start in stride(from: 0, to: wanted.count, by: 12) {
+            let batch = Array(wanted[start..<min(start + 12, wanted.count)])
+            let found = await withTaskGroup(of: (TitleID, TitleFeatures?).self) { group in
+                for id in batch {
+                    group.addTask { (id, try? await tmdb.features(for: id)) }
+                }
+                var out: [(TitleID, TitleFeatures?)] = []
+                for await result in group { out.append(result) }
+                return out
+            }
+            for (id, loaded) in found {
+                if let loaded { features[id] = loaded }
+            }
+        }
+        saveFeatures()
+    }
+
+    private struct FeatureEntry: Codable {
+        let id: TitleID
+        let features: TitleFeatures
+    }
+
+    private var featuresURL: URL { URL.documentsDirectory.appending(path: "bijou-features.json") }
+
+    private func saveFeatures() {
+        // Past 1,500 titles, keep only the ones the taste profile is built from.
+        if features.count > 1500 {
+            let keep = Set(evidenceTitles.map(\.id))
+            features = features.filter { keep.contains($0.key) }
+        }
+        let entries = features.map { FeatureEntry(id: $0.key, features: $0.value) }
+        if let data = try? JSONEncoder().encode(entries) { try? data.write(to: featuresURL, options: .atomic) }
+    }
+
+    private func loadSavedFeatures() {
+        guard let data = try? Data(contentsOf: featuresURL),
+              let entries = try? JSONDecoder().decode([FeatureEntry].self, from: data) else { return }
+        features = Dictionary(entries.map { ($0.id, $0.features) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Thumbs, hides and saves since the last reload: the picks no longer reflect them.
+    private var tasteChanged = false
 
     // MARK: Profile & history
 
     func completeOnboarding() {
         profile.onboarded = true
         lastSeen = nil
+        lastHidden = nil
         save()
         Task { await refresh() }
     }
@@ -123,6 +213,8 @@ final class AppStore {
 
     /// Streaming services per title, loaded the first time a tag appears on screen.
     private(set) var providers: [TitleID: [WatchProvider]] = [:]
+    /// Titles that can be rented or bought in the user's country.
+    private(set) var rentable: Set<TitleID> = []
     @ObservationIgnored private var providerRequests: Set<TitleID> = []
 
     /// True when a title streams on one of the user's services (as far as loaded).
@@ -136,6 +228,7 @@ final class AppStore {
     /// Platforms differ by country, so a new region starts the lookups again.
     func forgetProviders() {
         providers = [:]
+        rentable = []
         providerRequests = []
     }
 
@@ -147,16 +240,23 @@ final class AppStore {
         for start in stride(from: 0, to: missing.count, by: 12) {
             let batch = Array(missing[start..<min(start + 12, missing.count)])
             batch.forEach { providerRequests.insert($0.id) }
-            let found = await withTaskGroup(of: (TitleID, [WatchProvider]).self) { group in
+            let found = await withTaskGroup(of: (TitleID, [WatchProvider]?, Bool).self) { group in
                 for title in batch {
-                    group.addTask { (title.id, (try? await tmdb.streamProviders(for: title.id, region: region)) ?? []) }
+                    group.addTask {
+                        let result = try? await tmdb.streamProviders(for: title.id, region: region)
+                        return (title.id, result?.stream, result?.rentOrBuy ?? false)
+                    }
                 }
-                var out: [(TitleID, [WatchProvider])] = []
+                var out: [(TitleID, [WatchProvider]?, Bool)] = []
                 for await result in group { out.append(result) }
                 return out
             }
-            for (id, list) in found {
-                providers[id] = list
+            for (id, list, rentOrBuy) in found {
+                // A failed lookup is not remembered, so the tag tries again next time.
+                if let list {
+                    providers[id] = list
+                    if rentOrBuy { rentable.insert(id) }
+                }
                 providerRequests.remove(id)
             }
         }
@@ -165,9 +265,31 @@ final class AppStore {
     func loadProviders(for title: Title) async {
         guard let tmdb, providers[title.id] == nil, !providerRequests.contains(title.id) else { return }
         providerRequests.insert(title.id)
-        let found = (try? await tmdb.streamProviders(for: title.id, region: profile.region)) ?? []
-        providers[title.id] = found
+        // One retry: a tag that never appears is worse than a short wait.
+        var found = try? await tmdb.streamProviders(for: title.id, region: profile.region)
+        if found == nil {
+            try? await Task.sleep(for: .seconds(2))
+            found = try? await tmdb.streamProviders(for: title.id, region: profile.region)
+        }
+        if let found {
+            providers[title.id] = found.stream
+            if found.rentOrBuy { rentable.insert(title.id) }
+        }
         providerRequests.remove(title.id)
+    }
+
+    /// What the "where to watch" tag says about a title. Every title gets an answer.
+    enum Availability: Equatable {
+        case loading
+        case streaming(name: String, mine: Bool)
+        case rentOrBuy
+        case notStreaming
+    }
+
+    func availability(for title: Title) -> Availability {
+        guard providers[title.id] != nil else { return .loading }
+        if let platform = platform(for: title) { return .streaming(name: platform.name, mine: platform.mine) }
+        return rentable.contains(title.id) ? .rentOrBuy : .notStreaming
     }
 
     /// The platform to show on a title's tag: one the user pays for if there is one.
@@ -215,6 +337,7 @@ final class AppStore {
         hidden.insert(title, at: 0)
         lastSeen = nil
         lastHidden = undo
+        tasteChanged = true
         save()
     }
 
@@ -258,6 +381,7 @@ final class AppStore {
         }
         recommendations.removeAll { $0.id == title.id }
         watchlist.removeAll { $0.id == title.id }
+        tasteChanged = true
         save()
     }
 
@@ -420,7 +544,11 @@ final class AppStore {
     /// Reloads the home lists when they are more than three hours old. Called when the app comes to the front.
     func refreshIfStale() async {
         guard profile.onboarded, !isLoading else { return }
-        if let last = lastRefresh, Date.now.timeIntervalSince(last) < 3 * 3600 { return }
+        if let last = lastRefresh {
+            let age = Date.now.timeIntervalSince(last)
+            // New thumbs or hides deserve fresh picks sooner than the daily news does.
+            if age < (tasteChanged ? 120 : 3 * 3600) { return }
+        }
         await refresh()
     }
 
@@ -431,8 +559,11 @@ final class AppStore {
         lastError = nil
 
         let profile = self.profile
-        let taste = self.taste
-        let blocked = taste.excludedGenreIDs
+        // The profile learns from themes and cast, so load those for the titles it is built from.
+        await loadFeatures(for: evidenceTitles)
+        tasteChanged = false
+        let taste = tasteProfile
+        let blocked = taste.filter.excludedGenreIDs
         // Seeds: favourites first, then the most-watched and most recent history.
         // Thumbs-up titles count like favourites; thumbs-down titles never seed picks.
         let lovedSeeds = watched.filter { $0.rating == .up }.map(\.title)
@@ -461,13 +592,28 @@ final class AppStore {
                 }
             }
             for type in [MediaType.movie, .tv] {
-                let genres = profile.likedGenreIDs(for: type)
+                let genres = profile.likedGenreIDs(for: type).subtracting(profile.dislikedGenreIDs(for: type))
+                let blocked = taste.excludedGenreIDs(for: type)
                 group.addTask {
                     let titles = (try? await tmdb.discover(type, genreIDs: genres, excludedGenreIDs: blocked,
                                                            serviceIDs: profile.serviceIDs, region: profile.region)) ?? []
                     return titles.map { title in
                         let name = title.genreIDs.lazy.compactMap { genres.contains($0) ? GenreOption.named(forID: $0, type: type) : nil }.first
                         return Candidate(title: title, signal: .genre(name ?? "your genres"))
+                    }
+                }
+            }
+            // Themes the user keeps liking ("heist", "time travel"), one search each.
+            for keyword in taste.topKeywords(3) {
+                for type in [MediaType.movie, .tv] {
+                    let blocked = taste.excludedGenreIDs(for: type)
+                    group.addTask {
+                        var filter = TMDBClient.DiscoverFilter()
+                        filter.keywordIDs = [keyword.id]
+                        filter.excludedGenreIDs = blocked
+                        filter.minRating = 6.5
+                        filter.region = profile.region
+                        return ((try? await tmdb.discover(type, filter: filter)) ?? []).map { Candidate(title: $0, signal: .theme(keyword.name)) }
                     }
                 }
             }
@@ -509,8 +655,12 @@ final class AppStore {
         }
         if !fresh.isEmpty || acclaimed.isEmpty { acclaimed = fresh }
         let exclude = skip.union(profile.favoriteTitles.map(\.id)).union(watchlist.map(\.id))
-        recommendations = engine.rank(candidates, profile: profile, excluding: exclude, taste: taste,
-                                      disliked: dislikedTitles, loved: lovedTitles)
+        // Themes and cast are loaded for the sixty best after a first pass; only those can become picks.
+        let shortlist = engine.firstPass(candidates, taste: taste, excluding: exclude).prefix(60).map(\.title)
+        await loadFeatures(for: shortlist)
+        let shortlisted = Set(shortlist.map(\.id))
+        recommendations = engine.rank(candidates.filter { shortlisted.contains($0.title.id) }, taste: taste,
+                                      features: features, excluding: exclude)
         if candidates.isEmpty {
             lastError = "Couldn't load suggestions. Check your connection and try again."
         } else {

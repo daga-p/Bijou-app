@@ -20,12 +20,12 @@ Bijou uses Trakt but is not endorsed or certified by Trakt.
 
 | Feature you asked for | v1 | How |
 |---|---|---|
-| Short onboarding: genres, actors, movies, series | Yes | Welcome screen, then 4 steps: genres, "Seen any of these?" with thumbs (plus search), people search, services you pay for |
+| Short onboarding: genres, actors, movies, series | Yes | Welcome screen, then 5 steps: genres you love, "Anything you'd rather skip?" (genres, titles and people that are never suggested), "Seen any of these?" with thumbs (plus search), people search, services you pay for |
 | Mark as seen, thumbs up / down | Yes | One tap on tonight's pick, on every row, in the bar on the detail screen, or long-press any poster. Thumbs up also marks the title as seen; thumbs down on a title you haven't watched only removes it, like Not for me |
 | Platform tag on each title | Yes | Loaded per title from TMDB / JustWatch for your region. Pink with a tick when it is a service you pay for |
 | Tonight's picks | Yes | A swipeable carousel of the top five picks, each with Later, Not for me, Seen and Loved it. After Seen or a thumb, a bar offers both thumbs and Undo |
 | Trending now | Yes | Top of home: "New and acclaimed" (released in the last 75 days, rated 7+ on TMDB) and "Buzzing this week" (TMDB weekly trending) |
-| Recommendations | Yes | Merges "more like this" from favourites and history, favourite actors' best work, popular titles in your genres on your services, and weekly trending. Ranked on-device (`RecommendationEngine.swift`) with "why" labels |
+| Recommendations | Yes | Merges "more like this" from favourites and history, favourite actors' best work, popular titles in your genres on your services, and weekly trending. Ranked on-device (`RecommendationEngine.swift`) against a taste profile learned from the quiz, thumbs, hidden and saved titles: genres, themes (TMDB keywords), cast and directors. Ruled-out genres and people never appear; the top picks are arranged for variety and each carries a "why" label |
 | Connect streaming accounts / history | Partly | Trakt sign-in, Netflix CSV import (matched to TMDB), manual "mark watched". Others: see below |
 | IMDb score | Yes, with OMDb key | IMDb, Rotten Tomatoes, Metacritic via OMDb; TMDB score always |
 | User reviews | Yes | TMDB user reviews on the detail screen |

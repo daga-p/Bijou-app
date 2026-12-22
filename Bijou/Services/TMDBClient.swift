@@ -75,6 +75,8 @@ struct TMDBClient {
         var sortByRating = false
         /// Two-letter language code, such as "ja" for anime.
         var originalLanguage: String? = nil
+        /// TMDB keyword ids (any of them), such as "heist" or "time travel".
+        var keywordIDs: Set<Int> = []
         var page = 1
     }
 
@@ -93,6 +95,7 @@ struct TMDBClient {
         if let max = filter.maxRuntime { query["with_runtime.lte"] = String(max) }
         if let rating = filter.minRating { query["vote_average.gte"] = String(rating) }
         if let language = filter.originalLanguage { query["with_original_language"] = language }
+        if !filter.keywordIDs.isEmpty { query["with_keywords"] = filter.keywordIDs.sorted().map(String.init).joined(separator: "|") }
         let dateKey = type == .movie ? "primary_release_date" : "first_air_date"
         if let year = filter.minYear { query["\(dateKey).gte"] = "\(year)-01-01" }
         if let year = filter.maxYear { query["\(dateKey).lte"] = "\(year)-12-31" }
@@ -168,18 +171,33 @@ struct TMDBClient {
         return all.sorted { $0.popularity > $1.popularity }
     }
 
-    /// Subscription services that stream a title in a region, for the platform tag.
-    func streamProviders(for id: TitleID, region: String) async throws -> [WatchProvider] {
+    /// Where a title can be watched in a region, for the platform tag: the services that
+    /// stream it (subscriptions first, then free ones), and whether it can be rented or bought.
+    func streamProviders(for id: TitleID, region: String) async throws -> (stream: [WatchProvider], rentOrBuy: Bool) {
         let dto: DetailDTO.Providers = try await get("\(id.type.rawValue)/\(id.id)/watch/providers")
-        return (dto.results[region]?.flatrate ?? []).map {
-            WatchProvider(id: $0.providerId, name: $0.providerName, logoPath: $0.logoPath)
-        }
+        let country = dto.results[region]
+        let streaming = (country?.flatrate ?? []) + (country?.free ?? []) + (country?.ads ?? [])
+        let stream = streaming.map { WatchProvider(id: $0.providerId, name: $0.providerName, logoPath: $0.logoPath) }
+        let rentOrBuy = !(country?.rent ?? []).isEmpty || !(country?.buy ?? []).isEmpty
+        return (stream: stream, rentOrBuy: rentOrBuy)
     }
 
     func detail(for id: TitleID, region: String) async throws -> TitleDetail {
         let externals = id.type == .movie ? "credits,reviews,watch/providers" : "credits,reviews,watch/providers,external_ids"
         let dto: DetailDTO = try await get("\(id.type.rawValue)/\(id.id)", ["append_to_response": externals])
         return dto.toDetail(type: id.type, region: region)
+    }
+
+    /// Themes, leading cast and directors (or creators) of one title, for the taste profile.
+    func features(for id: TitleID) async throws -> TitleFeatures {
+        let dto: FeaturesDTO = try await get("\(id.type.rawValue)/\(id.id)", ["append_to_response": "keywords,credits"])
+        let keywords = (dto.keywords?.keywords ?? dto.keywords?.results ?? []).prefix(20)
+        let cast = (dto.credits?.cast ?? []).prefix(6)
+        let directors = (dto.credits?.crew ?? []).filter { $0.job == "Director" }.prefix(2).map { TitleFeatures.Named(id: $0.id, name: $0.name) }
+        let creators = (dto.createdBy ?? []).prefix(2).map { TitleFeatures.Named(id: $0.id, name: $0.name) }
+        return TitleFeatures(keywords: keywords.map { TitleFeatures.Named(id: $0.id, name: $0.name) },
+                             cast: cast.map { TitleFeatures.Named(id: $0.id, name: $0.name) },
+                             directors: directors + creators)
     }
 
     /// Basic metadata for one title, used when importing ids from Trakt.
@@ -256,6 +274,17 @@ struct MediaDTO: Decodable {
     }
 }
 
+private struct FeaturesDTO: Decodable {
+    struct Item: Decodable { let id: Int; let name: String }
+    /// Movies list keywords under "keywords", series under "results".
+    struct Keywords: Decodable { let keywords: [Item]?; let results: [Item]? }
+    struct Crew: Decodable { let id: Int; let name: String; let job: String? }
+    struct Credits: Decodable { let cast: [Item]?; let crew: [Crew]? }
+    let keywords: Keywords?
+    let credits: Credits?
+    let createdBy: [Item]?
+}
+
 private struct FindDTO: Decodable {
     let movieResults: [MediaDTO]?
     let tvResults: [MediaDTO]?
@@ -301,6 +330,8 @@ private struct DetailDTO: Decodable {
     struct Country: Decodable {
         let link: String?
         let flatrate: [Provider]?
+        let free: [Provider]?
+        let ads: [Provider]?
         let rent: [Provider]?
         let buy: [Provider]?
     }

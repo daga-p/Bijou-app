@@ -286,11 +286,15 @@ extension AppStore {
 
         // Rank by taste, drop what was seen or hidden.
         let skip = seenOrHiddenIDs
+        let tasteNow = tasteProfile
         let personal = Dictionary(recommendations.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var unique = Set<TitleID>()
         var ranked: [Recommendation] = candidates.compactMap { title in
-            guard !skip.contains(title.id), askTaste.allows(title), unique.insert(title.id).inserted else { return nil }
-            var score = RecommendationEngine.score(title: title, signals: [], likedGenres: profile.likedGenreIDs(for: title.type))
+            guard !skip.contains(title.id), askTaste.allows(title),
+                  // Ruled-out genres and people stay out too, unless the request named what it wants.
+                  named || tasteNow.allows(title, features: features[title.id]),
+                  unique.insert(title.id).inserted else { return nil }
+            var score = RecommendationEngine.baseScore(title, taste: tasteNow, features: features[title.id])
             if let rec = personal[title.id] { score += 2 + rec.score * 0.3 }
             return Recommendation(title: title, score: score, reasons: [reason], isTrending: false)
         }
