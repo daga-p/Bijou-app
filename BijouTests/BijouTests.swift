@@ -1,6 +1,7 @@
 import XCTest
 @testable import Bijou
 
+@MainActor
 final class NetflixHistoryParserTests: XCTestCase {
     func testGroupsEpisodesUnderShowAndKeepsFilms() {
         let csv = """
@@ -24,6 +25,7 @@ final class NetflixHistoryParserTests: XCTestCase {
     }
 }
 
+@MainActor
 final class RecommendationEngineTests: XCTestCase {
     private func title(_ id: Int, rating: Double = 7.5, votes: Int = 1000, genres: [Int] = [18]) -> Title {
         Title(type: .movie, tmdbID: id, name: "T\(id)", overview: "", posterPath: nil, backdropPath: nil,
@@ -149,6 +151,7 @@ final class RecommendationEngineTests: XCTestCase {
     }
 }
 
+@MainActor
 final class TraktDecodingTests: XCTestCase {
     func testDecodesWatchedMoviesAndShows() throws {
         let json = """
@@ -249,6 +252,7 @@ private func makeTitle(_ id: Int, _ type: MediaType = .movie, name: String? = ni
           year: year, genreIDs: genres, voteAverage: rating, voteCount: 1000, popularity: Double(id))
 }
 
+@MainActor
 final class HistoryImportTests: XCTestCase {
     func testLetterboxdRatingsBecomeThumbs() {
         let csv = """
@@ -312,6 +316,7 @@ final class HistoryImportTests: XCTestCase {
     }
 }
 
+@MainActor
 final class DuetTests: XCTestCase {
     func testInviteSurvivesBeingPastedInsideAMessage() {
         let deck = [TitleID(type: .movie, id: 603), TitleID(type: .tv, id: 1399), TitleID(type: .movie, id: 27205)]
@@ -331,6 +336,7 @@ final class DuetTests: XCTestCase {
     }
 }
 
+@MainActor
 final class AskParserTests: XCTestCase {
     func testGenresTypeAndLength() {
         let query = AskParser.parse("A funny thriller movie under 2 hours")
@@ -370,6 +376,7 @@ final class AskParserTests: XCTestCase {
     }
 }
 
+@MainActor
 final class PrismTests: XCTestCase {
     func testPicksThreeAndShuffleGivesNewOnes() {
         let candidates = (1...8).map { makeTitle($0, rating: 6 + Double($0) * 0.3) }
@@ -419,6 +426,7 @@ final class PrismTests: XCTestCase {
     }
 }
 
+@MainActor
 final class NotForMeTests: XCTestCase {
     @MainActor
     func testHideRemovesEverywhereAndUndoRestores() {
@@ -442,6 +450,7 @@ final class NotForMeTests: XCTestCase {
     }
 }
 
+@MainActor
 final class EpisodeAlertTests: XCTestCase {
     func testSeasonStartAndEpisodeWording() {
         let show = makeTitle(95396, .tv, name: "Severance")
@@ -453,6 +462,7 @@ final class EpisodeAlertTests: XCTestCase {
     }
 }
 
+@MainActor
 final class LaterTests: XCTestCase {
     func testSorting() {
         let a = makeTitle(1, name: "Zodiac", rating: 7.7)
@@ -541,6 +551,7 @@ final class LaterTests: XCTestCase {
     }
 }
 
+@MainActor
 final class WidgetTests: XCTestCase {
     private func title(_ id: Int, type: MediaType = .movie) -> Title {
         Title(type: type, tmdbID: id, name: "T\(id)", overview: "", posterPath: "/p\(id).jpg", backdropPath: nil,
