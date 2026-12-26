@@ -38,7 +38,7 @@ struct TopList: Identifiable, Hashable {
     private static let seriesGenres: [(Int, String)] = [
         (10759, "Action & Adventure"), (16, "Animation"), (35, "Comedy"), (80, "Crime"),
         (99, "Documentary"), (18, "Drama"), (10751, "Family"), (9648, "Mystery"),
-        (10764, "Reality"), (10765, "Sci-Fi & Fantasy"),
+        (10764, "Reality TV"), (10765, "Sci-Fi & Fantasy"),
     ]
 
     /// Documentaries and reality shows get far fewer votes than fiction.

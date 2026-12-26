@@ -48,6 +48,20 @@ final class RecommendationEngineTests: XCTestCase {
         XCTAssertEqual(ranked[0].reasons.first, "Because you liked X")
     }
 
+    func testRealityShowsSurviveLowRatingsOnlyWhenChosen() {
+        var profile = UserProfile()
+        profile.favoriteGenreKeys = ["reality"]
+        // Weighted rating about 5.4: under the usual bar of 6, over the reality bar of 5.
+        let show = title(1, rating: 5.2, votes: 2000, genres: [GenreOption.realityID])
+        let engine = RecommendationEngine()
+        let chosen = engine.rank([Candidate(title: show, signal: .genre(GenreOption.realityName))], profile: profile, excluding: [])
+        XCTAssertEqual(chosen.map(\.title.tmdbID), [1])
+        let notChosen = engine.rank([Candidate(title: show, signal: .trending)], profile: UserProfile(), excluding: [])
+        XCTAssertTrue(notChosen.isEmpty)
+        XCTAssertEqual(GenreOption.named(forID: GenreOption.realityID, type: .tv), "Reality TV")
+        XCTAssertTrue(profile.likedGenreIDs(for: .movie).isEmpty)
+    }
+
     func testAnimationAnimeAndChildrensTitlesStayOutUnlessChosen() {
         var profile = UserProfile()
         profile.favoriteGenreKeys = ["drama"]

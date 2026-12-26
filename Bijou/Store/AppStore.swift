@@ -679,6 +679,12 @@ final class AppStore {
                     }
                 }
             }
+            if profile.favoriteGenreKeys.contains("reality") && !profile.dislikedGenreKeys.contains("reality") {
+                group.addTask {
+                    ((try? await tmdb.realityShows(region: profile.region)) ?? [])
+                        .map { Candidate(title: $0, signal: .genre(GenreOption.realityName)) }
+                }
+            }
             group.addTask {
                 ((try? await tmdb.trending()) ?? []).map { Candidate(title: $0, signal: .trending) }
             }

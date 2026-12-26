@@ -60,6 +60,16 @@ struct TMDBClient {
         return page.results.compactMap { $0.toTitle(defaultType: type) }
     }
 
+    /// Popular reality series. They get few votes on TMDB, so the usual vote floor
+    /// would hide most of them, the well-known dating shows included.
+    func realityShows(region: String) async throws -> [Title] {
+        var filter = DiscoverFilter()
+        filter.genreIDs = [GenreOption.realityID]
+        filter.minVotes = 20
+        filter.region = region
+        return try await discover(.tv, filter: filter)
+    }
+
     /// A richer discover query, used by Prism, Duet and Ask Bijou.
     struct DiscoverFilter {
         var genreIDs: Set<Int> = []
