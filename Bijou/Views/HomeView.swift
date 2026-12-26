@@ -4,6 +4,8 @@ import UIKit
 /// Home: tonight's picks first, then what's trending and a short list of more picks.
 struct HomeView: View {
     @Environment(AppStore.self) private var store
+    /// Opens the Top 100 tab on movies or series.
+    var onTop100: (MediaType) -> Void = { _ in }
     @State private var filter: MediaType? = nil
     @State private var trendingTab = TrendingTab.acclaimed
     @State private var showPrism = false
@@ -41,6 +43,8 @@ struct HomeView: View {
                     PrismCard { showPrism = true }
                         .padding(.horizontal, 24)
                     if !store.acclaimed.isEmpty || !store.trending.isEmpty { trendingSection }
+                    Top100Shortcut(open: onTop100)
+                        .padding(.horizontal, 24)
                     if picks.count > 5 { moreSection }
                     Text("Data from TMDB.")
                         .font(.caption)

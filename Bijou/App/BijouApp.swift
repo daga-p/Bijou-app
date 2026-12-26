@@ -45,7 +45,10 @@ struct RootView: View {
     /// A title opened by tapping the home-screen widget.
     @State private var widgetTitle: Title?
 
-    private enum AppTab: Hashable { case home, ask, duet, library }
+    /// Movies or series on the Top 100 tab. Kept here so the home screen can open either.
+    @State private var top100Type = MediaType.movie
+
+    private enum AppTab: Hashable { case home, ask, top100, duet, library }
 
     var body: some View {
         Group {
@@ -59,14 +62,21 @@ struct RootView: View {
                 }
             } else {
                 TabView(selection: $tab) {
-                    HomeView()
+                    HomeView(onTop100: { type in
+                        top100Type = type
+                        tab = .top100
+                    })
                         .tabItem { Label("For you", systemImage: "house.fill") }
                         .tag(AppTab.home)
                     AskView()
                         .tabItem { Label("Ask", systemImage: "sparkles") }
                         .tag(AppTab.ask)
+                    Top100View(type: $top100Type)
+                        .tabItem { Label("Top 100", systemImage: "trophy.fill") }
+                        .tag(AppTab.top100)
                     DuetView()
-                        .tabItem { Label("Watch Together", systemImage: "person.2.fill") }
+                        // Short label so five tabs fit. The screen itself says "Watch Together".
+                        .tabItem { Label("Together", systemImage: "person.2.fill") }
                         .tag(AppTab.duet)
                     LibraryView(onBrowse: { tab = .home })
                         .tabItem { Label("Library", systemImage: "books.vertical") }

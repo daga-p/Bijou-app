@@ -38,6 +38,7 @@ Bijou uses Trakt but is not endorsed or certified by Trakt.
 |---|---|---|
 | Prism | Pick a mood and how long you have, get three "gems". Shuffle for three more | Card under tonight's picks (`Prism.swift`, `PrismView.swift`) |
 | Watch Together | Two people swipe the same 15 cards; Bijou shows what both want. Pass the phone, or invite with a QR code or pasted code. No server | Together tab (`Duet.swift`, `DuetView.swift`) |
+| Top 100 | The 100 best-rated movies and series, overall and per genre, ranked by TMDB audience ratings. "On my services" and "Hide seen" switches, a seen counter, lists kept on the phone for a day | Top 100 tab and a shortcut on For you (`Top100.swift`, `Top100View.swift`) |
 | Ask Bijou | Type what you fancy in plain words, or a title. Rules understand the request; iPhones with Apple Intelligence also use the on-device model | Ask tab (`AskBijou.swift`, `OnDeviceAsk.swift`, `AskView.swift`) |
 | Not for me | Hides a title everywhere for good without marking it seen, with Undo. Restore from Library | `AppStore.hide` |
 | Imports | One "Import a file" button for Netflix, Letterboxd, IMDb and TV Time CSV files; star ratings become thumbs | Library (`HistoryImport.swift`) |
