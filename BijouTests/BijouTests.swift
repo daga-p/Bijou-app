@@ -422,6 +422,9 @@ final class PrismTests: XCTestCase {
                                         profile: UserProfile(), personal: [], later: [], excluding: [])
             XCTAssertEqual(gems.map(\.title.tmdbID), [2])
         }
+        XCTAssertEqual(PrismChoice(mood: .guilty, time: .twoHours).types, [.tv])
+        XCTAssertEqual(PrismChoice(mood: .light, time: .twoHours).types, [.movie])
+        XCTAssertEqual(Mood.guilty.genreIDs(for: .tv), [GenreOption.realityID])
         for mood in Mood.allCases {
             for type in [MediaType.movie, .tv] {
                 XCTAssertFalse(mood.genreIDs(for: type).isEmpty)

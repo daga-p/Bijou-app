@@ -3,7 +3,7 @@ import Foundation
 /// Prism: tell Bijou your mood and how long you have, get three "gems".
 
 enum Mood: String, CaseIterable, Codable, Identifiable {
-    case light, tense, moving, mindBending, adventure, cosy, dark, real
+    case light, tense, moving, mindBending, adventure, cosy, dark, real, guilty
 
     var id: String { rawValue }
 
@@ -17,6 +17,7 @@ enum Mood: String, CaseIterable, Codable, Identifiable {
         case .cosy: "Cosy"
         case .dark: "Dark and eerie"
         case .real: "True stories"
+        case .guilty: "Guilty pleasure"
         }
     }
 
@@ -30,6 +31,7 @@ enum Mood: String, CaseIterable, Codable, Identifiable {
         case .cosy: "cup.and.saucer.fill"
         case .dark: "moon.stars.fill"
         case .real: "newspaper.fill"
+        case .guilty: "sparkles.tv.fill"
         }
     }
 
@@ -59,6 +61,10 @@ enum Mood: String, CaseIterable, Codable, Identifiable {
         case (.dark, .tv): [9648: 2, 10765: 1, 80: 0.5, 18: 0.5]
         case (.real, .movie): [99: 2, 36: 1.5, 18: 0.5]
         case (.real, .tv): [99: 2]
+        // Reality series: dating shows, competitions. Only series have the genre, and the
+        // mood only offers series, so the film row is a stand-in that is never searched.
+        case (.guilty, .movie): [10749: 2, 35: 1.5]
+        case (.guilty, .tv): [GenreOption.realityID: 2]
         }
     }
 
@@ -86,6 +92,8 @@ enum Mood: String, CaseIterable, Codable, Identifiable {
         case (.dark, .tv): [35, 99, 10763, 10764, 10766, 10767]
         case (.real, .movie): [14, 878, 27]
         case (.real, .tv): [10764, 10767]
+        case (.guilty, .movie): [27, 53, 10752, 99]
+        case (.guilty, .tv): [99, 10763]
         }
     }
 
@@ -101,8 +109,18 @@ enum Mood: String, CaseIterable, Codable, Identifiable {
         case .cosy: [383896, 319357, 6054, 207317, 10683]       // feel good, heartwarming, friendship, christmas, coming of age
         case .dark: [6152, 3358, 10714, 277551]                 // supernatural, haunted house, serial killer, slow burn
         case .real: [9672, 33722]                               // based on true story, true crime
+        case .guilty: [215119, 275693]                          // dating show, reality tv
         }
     }
+
+    /// Reality only exists as series, so this mood offers series whatever the time slot.
+    var seriesOnly: Bool { self == .guilty }
+
+    /// The lowest TMDB score a title may have. Reality shows rate low even when people love them.
+    var minRating: Double { self == .guilty ? 5.0 : 6.5 }
+
+    /// The fewest votes a title may have, or nil for the usual floor. Reality shows get few.
+    var minVotes: Int? { self == .guilty ? 20 : nil }
 
     /// True when a title belongs in this mood at all.
     func fits(_ title: Title) -> Bool {
@@ -163,6 +181,9 @@ struct PrismChoice: Codable, Equatable {
     var time: TimeBudget
 
     var summary: String { "\(mood.label) · \(time.label)" }
+
+    /// Movies, series or both: the time slot decides, unless the mood only has series.
+    var types: [MediaType] { mood.seriesOnly ? [.tv] : time.types }
 }
 
 /// One of the three results.
@@ -221,9 +242,13 @@ extension AppStore {
         func moodFilter(for type: MediaType, services: Set<Int>) -> TMDBClient.DiscoverFilter {
             var base = TMDBClient.DiscoverFilter()
             base.excludedGenreIDs = choice.mood.excludedGenreIDs(for: type).union(taste.excludedGenreIDs(for: type))
-            base.minRuntime = choice.time.minRuntime(for: type)
-            base.maxRuntime = choice.time.maxRuntime(for: type)
-            base.minRating = 6.5
+            // Reality episodes run long and their lengths are patchy on TMDB: no length limit there.
+            if !choice.mood.seriesOnly {
+                base.minRuntime = choice.time.minRuntime(for: type)
+                base.maxRuntime = choice.time.maxRuntime(for: type)
+            }
+            base.minRating = choice.mood.minRating
+            base.minVotes = choice.mood.minVotes
             base.serviceIDs = services
             base.region = profile.region
             return base
@@ -231,7 +256,7 @@ extension AppStore {
         /// Titles tagged with one of the mood's themes, whatever their genre.
         func loadThemed(services: Set<Int>) async -> [Title] {
             var all: [Title] = []
-            for type in choice.time.types {
+            for type in choice.types {
                 var query = moodFilter(for: type, services: services)
                 query.keywordIDs = choice.mood.keywordIDs
                 all += (try? await tmdb.discover(type, filter: query)) ?? []
@@ -240,7 +265,7 @@ extension AppStore {
         }
         func load(services: Set<Int>) async -> [Title] {
             await withTaskGroup(of: [Title].self) { group in
-                for type in choice.time.types {
+                for type in choice.types {
                     for page in 1...3 {
                         var query = moodFilter(for: type, services: services)
                         query.genreIDs = choice.mood.genreIDs(for: type)
@@ -264,7 +289,7 @@ extension AppStore {
         prismThemed = Set(themed.map(\.id))
         found = themed + found
         // Later-list titles that fit the mood are the best candidates of all.
-        let fitting = watchlist.filter { choice.time.types.contains($0.type) && choice.mood.fits($0) }
+        let fitting = watchlist.filter { choice.types.contains($0.type) && choice.mood.fits($0) }
         if filtersToMyServices {
             await loadProviders(for: fitting)
             return fitting.filter(isOnMyServices) + found
