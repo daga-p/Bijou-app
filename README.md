@@ -84,8 +84,9 @@ above a free tier), Google Trends, or a small backend that tracks TMDB popularit
 - `Bijou/Services/NetflixHistoryParser.swift`: CSV parsing and episode grouping
 - `Bijou/Services/RecommendationEngine.swift`: scoring and ranking
 - `Bijou/Store/AppStore.swift`: state, candidate gathering, Netflix import, on-device JSON storage
-- `Bijou/Views/Components/BijouBrand.swift`: logo mark, wordmark and brand colours (from the Play Cut logo)
+- `Bijou/Views/Components/BijouBrand.swift`: logo mark (the faceted unicorn), wordmark and brand colours
 - `Bijou/Assets.xcassets`: app icon (Night, 1024 px) and accent colour
+- `Bijou/Shared/Brand.xcassets`: the unicorn logo mark, shared by the app and the widget
 - `Bijou/Views/`: onboarding, For you, Prism, Ask, Watch Together, detail, Library
 - `BijouWidget/`: the home-screen widget "Tonight's picks" (small, medium, large and lock screen).
   The app saves its top picks and their posters in the App Group `group.io.github.daga-p.bijou`
