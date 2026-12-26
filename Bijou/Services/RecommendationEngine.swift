@@ -280,7 +280,9 @@ struct RecommendationEngine {
             let sigs = signals[title.id] ?? []
             // Poorly rated titles only stay when something the user loved points at them.
             let personal = sigs.contains { if case .similarTo = $0 { true } else { false } }
-            if Self.weightedRating(title) < (personal ? 5.6 : 6.0) { return nil }
+            // Reality shows rate low even when people love them, so the bar drops for someone who chose them.
+            let reality = sigs.contains(.genre(GenreOption.realityName))
+            if Self.weightedRating(title) < (reality ? 5.0 : personal ? 5.6 : 6.0) { return nil }
             return Scored(title: title, signals: sigs,
                           score: Self.score(title, signals: sigs, taste: taste, features: nil, currentYear: currentYear))
         }

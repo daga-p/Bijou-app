@@ -312,8 +312,14 @@ private struct RateStep: View {
         let blocked = taste.excludedGenreIDs
         let movies = ((try? await tmdb.discover(.movie, genreIDs: profile.likedGenreIDs(for: .movie), excludedGenreIDs: blocked,
                                                 serviceIDs: [], region: profile.region)) ?? []).filter(taste.allows)
-        let series = ((try? await tmdb.discover(.tv, genreIDs: profile.likedGenreIDs(for: .tv), excludedGenreIDs: blocked,
+        let found = ((try? await tmdb.discover(.tv, genreIDs: profile.likedGenreIDs(for: .tv), excludedGenreIDs: blocked,
                                                 serviceIDs: [], region: profile.region)) ?? []).filter(taste.allows)
+        var series = found
+        if profile.favoriteGenreKeys.contains("reality") {
+            // Reality shows are too thinly rated to surface in the general search: put some up front.
+            let reality = Array(((try? await tmdb.realityShows(region: profile.region)) ?? []).filter(taste.allows).prefix(8))
+            series = reality + series.filter { show in !reality.contains { $0.id == show.id } }
+        }
         var mixed: [Title] = []
         for index in 0..<max(movies.count, series.count) {
             if index < series.count { mixed.append(series[index]) }

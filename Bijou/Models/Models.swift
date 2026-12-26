@@ -62,6 +62,10 @@ struct GenreOption: Identifiable, Hashable {
     let movieID: Int?
     let tvID: Int?
 
+    /// TMDB's "Reality" genre. Only series have it.
+    static let realityID = 10764
+    static let realityName = "Reality TV"
+
     static let all: [GenreOption] = [
         .init(id: "action", name: "Action", movieID: 28, tvID: 10759),
         .init(id: "adventure", name: "Adventure", movieID: 12, tvID: 10759),
@@ -77,12 +81,13 @@ struct GenreOption: Identifiable, Hashable {
         .init(id: "history", name: "History", movieID: 36, tvID: nil),
         .init(id: "horror", name: "Horror", movieID: 27, tvID: nil),
         .init(id: "mystery", name: "Mystery", movieID: 9648, tvID: 9648),
+        // Series only: dating shows, competitions and the like.
+        .init(id: "reality", name: "Reality TV", movieID: nil, tvID: GenreOption.realityID),
         .init(id: "romance", name: "Romance", movieID: 10749, tvID: nil),
         .init(id: "scifi", name: "Sci-Fi", movieID: 878, tvID: 10765),
         .init(id: "thriller", name: "Thriller", movieID: 53, tvID: nil),
         .init(id: "war", name: "War & Politics", movieID: 10752, tvID: 10768),
         .init(id: "western", name: "Western", movieID: 37, tvID: 37),
-        .init(id: "reality", name: "Reality", movieID: nil, tvID: 10764),
     ]
 
     /// The quiz genres a TMDB genre id stands for. A series' "Sci-Fi & Fantasy" is both

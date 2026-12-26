@@ -75,7 +75,7 @@ enum AskParser {
         ("war", ["war", "military", "political", "politics"]),
         ("western", ["western", "westerns", "cowboy", "cowboys"]),
         ("history", ["history", "historical", "period drama", "period piece"]),
-        ("reality", ["reality"]),
+        ("reality", ["reality", "dating show", "dating shows"]),
     ]
 
     private static let serviceWords: [(id: Int, words: [String])] = [
