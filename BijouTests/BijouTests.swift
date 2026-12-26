@@ -602,3 +602,76 @@ final class WidgetTests: XCTestCase {
         XCTAssertNil(picks[1].poster)
     }
 }
+
+@MainActor
+final class Top100Tests: XCTestCase {
+    private func title(_ id: Int, genres: [Int], language: String = "en") -> Title {
+        Title(type: .tv, tmdbID: id, name: "T\(id)", overview: "", posterPath: nil, backdropPath: nil,
+              year: "2020", genreIDs: genres, voteAverage: 8.5, voteCount: 5000, popularity: 10,
+              originalLanguage: language)
+    }
+
+    func testThereAreTwentySevenListsWithTheOverallOneFirst() {
+        let movies = TopList.lists(for: .movie), series = TopList.lists(for: .tv)
+        XCTAssertEqual(movies.count, 16)
+        XCTAssertEqual(series.count, 11)
+        XCTAssertNil(movies[0].genreID)
+        XCTAssertNil(series[0].genreID)
+        XCTAssertEqual(Set((movies + series).map(\.id)).count, 27)
+    }
+
+    func testRequestSortsByRatingAndAsksForEnoughVotes() {
+        let list = TopList.overall(.movie)
+        let filter = list.filter(taste: .open, serviceIDs: [8], region: "ES", page: 3)
+        XCTAssertTrue(filter.sortByRating)
+        XCTAssertEqual(filter.minVotes, 2000)
+        XCTAssertEqual(filter.serviceIDs, [8])
+        XCTAssertEqual(filter.region, "ES")
+        XCTAssertEqual(filter.page, 3)
+        XCTAssertTrue(filter.genreIDs.isEmpty)
+    }
+
+    func testAnimeAndChildrensTitlesStayOutUnlessChosen() {
+        let closed = TasteFilter(profile: UserProfile())
+        let anime = title(1, genres: [16], language: "ja"), kids = title(2, genres: [10762]), drama = title(3, genres: [18])
+        let overall = TopList.overall(.tv)
+        XCTAssertFalse(overall.keeps(anime, taste: closed))
+        XCTAssertFalse(overall.keeps(kids, taste: closed))
+        XCTAssertTrue(overall.keeps(drama, taste: closed))
+        XCTAssertTrue(overall.keeps(anime, taste: .open))
+        XCTAssertTrue(overall.filter(taste: closed, serviceIDs: [], region: "US", page: 1)
+            .excludedGenreIDs.contains(TasteFilter.animationID))
+    }
+
+    func testAnimationListShowsAnimationToEveryone() throws {
+        let closed = TasteFilter(profile: UserProfile())
+        let list = try XCTUnwrap(TopList.lists(for: .tv).first { $0.genreID == TasteFilter.animationID })
+        XCTAssertTrue(list.keeps(title(1, genres: [16], language: "ja"), taste: closed))
+        let filter = list.filter(taste: closed, serviceIDs: [], region: "US", page: 1)
+        XCTAssertTrue(filter.excludedGenreIDs.isEmpty)
+        XCTAssertEqual(filter.genreIDs, [TasteFilter.animationID])
+    }
+
+    func testSavedCopyIsNamedByEverythingThatChangesTheList() {
+        let list = TopList.overall(.movie)
+        let closed = TasteFilter(profile: UserProfile())
+        let plain = list.cacheKey(taste: closed, serviceIDs: [], region: "ES")
+        XCTAssertNotEqual(plain, list.cacheKey(taste: .open, serviceIDs: [], region: "ES"))
+        XCTAssertNotEqual(plain, list.cacheKey(taste: closed, serviceIDs: [8, 337], region: "ES"))
+        XCTAssertEqual(list.cacheKey(taste: closed, serviceIDs: [8, 337], region: "ES"), "movie-all-t000-ES-8_337")
+    }
+
+    func testSavedListsLastOneDay() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let recent = TopListCache.Entry(saved: now.addingTimeInterval(-3600), titles: [])
+        let old = TopListCache.Entry(saved: now.addingTimeInterval(-25 * 3600), titles: [])
+        XCTAssertTrue(TopListCache.isFresh(recent, now: now))
+        XCTAssertFalse(TopListCache.isFresh(old, now: now))
+    }
+
+    func testHeadingNamesTheListAndItsRealLength() {
+        XCTAssertEqual(TopList.overall(.tv).heading(), "Top 100 series")
+        let comedy = TopList.lists(for: .movie).first { $0.name == "Comedy" }
+        XCTAssertEqual(comedy?.heading(count: 63), "Top 63 Comedy movies")
+    }
+}
