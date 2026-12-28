@@ -59,22 +59,42 @@ struct PrismView: View {
 
     private enum Phase { case choosing, loading, results }
 
-    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+    /// The moods, three to a row, so all of them sit on one screen.
+    private var moodRows: [[Mood]] {
+        let all = Mood.allCases
+        return stride(from: 0, to: all.count, by: 3).map { Array(all[$0..<min($0 + 3, all.count)]) }
+    }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    switch phase {
-                    case .choosing: chooser
-                    case .loading: loading
-                    case .results: results
+            Group {
+                if phase == .choosing {
+                    // Everything on one screen. Scrolling only comes back when the text
+                    // is set so large that the moods no longer fit.
+                    ViewThatFits(in: .vertical) {
+                        chooser(fills: true)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 4)
+                            .padding(.bottom, 8)
+                        ScrollView {
+                            chooser(fills: false)
+                                .padding(.horizontal, 16)
+                                .padding(.top, 4)
+                                .padding(.bottom, 16)
+                        }
+                    }
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 24) {
+                            if phase == .loading { loading } else { results }
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.top, 8)
+                        .padding(.bottom, 24)
                     }
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(Velvet.ground.ignoresSafeArea())
             .safeAreaInset(edge: .bottom) { if phase == .choosing { revealButton } }
             .overlay(alignment: .bottom) { UndoBar().padding(.bottom, 12) }
@@ -109,30 +129,35 @@ struct PrismView: View {
 
     // MARK: Step 1: choose
 
-    private var chooser: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("What are you in the mood for?")
-                    .font(Velvet.display(.title, weight: .semibold))
-                    .foregroundStyle(.white)
-                Text("Two taps, three gems.")
-                    .font(.subheadline)
-                    .foregroundStyle(Velvet.muted)
-            }
+    private func chooser(fills: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("What are you in the mood for?")
+                .font(Velvet.display(.title2, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
 
-            LazyVGrid(columns: columns, spacing: 10) {
-                ForEach(Mood.allCases) { option in
-                    MoodTile(mood: option, selected: mood == option) {
-                        withAnimation(.snappy) { mood = option }
+            VStack(spacing: 8) {
+                ForEach(moodRows, id: \.self) { row in
+                    HStack(spacing: 8) {
+                        ForEach(row) { option in
+                            MoodTile(mood: option, selected: mood == option, fills: fills) {
+                                withAnimation(.snappy) { mood = option }
+                            }
+                        }
+                        // Keeps the tiles of a short last row the same width as the others.
+                        ForEach(0..<(3 - row.count), id: \.self) { _ in
+                            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                        }
                     }
                 }
             }
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text("How long have you got?")
-                    .font(Velvet.display(.title3, weight: .semibold))
+                    .font(Velvet.display(.headline, weight: .semibold))
                     .foregroundStyle(.white)
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     ForEach(TimeBudget.allCases) { option in
                         let on = time == option
                         Button {
@@ -142,8 +167,9 @@ struct PrismView: View {
                                 .font(.subheadline.weight(on ? .bold : .semibold))
                                 .foregroundStyle(on ? BijouColor.night : Color.white)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .minimumScaleFactor(0.75)
+                                .padding(.horizontal, 4)
+                                .frame(maxWidth: .infinity, minHeight: 44)
                                 .background(on ? Color.white : Velvet.surface, in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -163,8 +189,9 @@ struct PrismView: View {
         .buttonStyle(PrimaryButtonStyle())
         .disabled(mood == nil)
         .opacity(mood == nil ? 0.45 : 1)
-        .padding(.horizontal, 24)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
         .background(Velvet.ground)
     }
 
@@ -268,24 +295,30 @@ struct PrismView: View {
 private struct MoodTile: View {
     let mood: Mood
     let selected: Bool
+    /// True when the tile may grow to share out spare height on a tall phone.
+    var fills = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(spacing: 6) {
                 Image(systemName: mood.icon)
-                    .font(Velvet.display(.title3))
+                    .font(.title3)
                     .foregroundStyle(selected ? BijouColor.night : Velvet.pink)
+                    .frame(height: 24)
                 Text(mood.label)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(selected ? BijouColor.night : Color.white)
-                    .multilineTextAlignment(.leading)
+                    .multilineTextAlignment(.center)
                     .lineLimit(2)
+                    .minimumScaleFactor(0.85)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 76, maxHeight: fills ? 124 : nil)
             .background(selected ? Velvet.pink : Velvet.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(selected ? Color.clear : Velvet.line))
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(mood.label)
